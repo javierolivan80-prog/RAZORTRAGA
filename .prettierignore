@@ -5,3 +5,5 @@ package-lock.json
 config/strips.generated.json
 tests/golden
 docs/sim
+test-results/
+playwright-report/

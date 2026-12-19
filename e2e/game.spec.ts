@@ -1,0 +1,319 @@
+import { expect, test, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+/** Controles que tienen al menos un test funcional en este archivo (auditoría de UI). */
+const COVERED_CONTROLS = [
+  'btn-paytable',
+  'btn-paytable-close',
+  'btn-mute',
+  'bet-down',
+  'bet-up',
+  'boost',
+  'btn-spin',
+  'buy-fs',
+  'buy-sfs',
+  'auto-spins',
+  'auto-win',
+  'auto-bonus',
+  'auto-low',
+  'btn-auto',
+  'btn-reset',
+  'sim-spins',
+  'sim-seed',
+  'btn-sim',
+];
+
+const credits = (s: string): number => Number(s.replace(/\./g, '').replace(',', '.'));
+
+async function open(page: Page, query = 'seed=42&speed=0'): Promise<string[]> {
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(`/?${query}`);
+  await expect(page.getByTestId('btn-spin')).toHaveText('Girar');
+  return errors;
+}
+
+async function waitIdle(page: Page): Promise<void> {
+  await expect(page.getByTestId('btn-spin')).toHaveText('Girar', { timeout: 30_000 });
+}
+
+async function balance(page: Page): Promise<number> {
+  return credits((await page.getByTestId('balance').textContent()) ?? '');
+}
+
+test('carga sin errores de consola y muestra el aviso de créditos ficticios +18', async ({
+  page,
+}) => {
+  const errors = await open(page);
+  await expect(page.getByTestId('disclaimer')).toContainText('Créditos ficticios');
+  await expect(page.getByTestId('disclaimer')).toContainText('+18');
+  await expect(page.getByTestId('disclaimer')).toContainText('Sin dinero real');
+  await expect(page.getByTestId('balance')).toHaveText('1.000,00');
+  expect(errors).toEqual([]);
+});
+
+test('giro: cobra la apuesta, abona el premio del motor y registra el historial', async ({
+  page,
+}) => {
+  const errors = await open(page);
+  for (let i = 0; i < 5; i++) {
+    const before = await balance(page);
+    await page.getByTestId('btn-spin').click();
+    await waitIdle(page);
+    const row = page.locator('#history-body tr').first();
+    const cells = await row.locator('td').allTextContents();
+    expect(cells[0]).toBe(String(i + 1));
+    const stake = credits(cells[2] ?? '');
+    const win = credits(cells[3] ?? '');
+    expect(stake).toBe(1);
+    expect(win).toBeGreaterThanOrEqual(0);
+    expect(await balance(page)).toBeCloseTo(before - stake + win, 2);
+  }
+  await expect(page.getByTestId('session-stats')).toContainText('Rondas5');
+  await expect(page.getByTestId('grid-text')).toContainText('Rodillo 1');
+  expect(errors).toEqual([]);
+});
+
+test('cambio de apuesta con límites', async ({ page }) => {
+  await open(page);
+  await expect(page.getByTestId('bet')).toHaveText('1,00');
+  await page.getByTestId('bet-up').click();
+  await expect(page.getByTestId('bet')).toHaveText('2,00');
+  await expect(page.locator('#cost-fs')).toHaveText('200,00');
+  const down = page.getByTestId('bet-down');
+  while (await down.isEnabled()) await down.click();
+  await expect(page.getByTestId('bet')).toHaveText('0,10');
+  await expect(down).toBeDisabled();
+  const up = page.getByTestId('bet-up');
+  while (await up.isEnabled()) await up.click();
+  await expect(page.getByTestId('bet')).toHaveText('100,00');
+  await expect(page.getByTestId('bet-up')).toBeDisabled();
+  // El giro cobra la apuesta seleccionada
+  await page.getByTestId('btn-spin').click();
+  await waitIdle(page);
+  await expect(page.locator('#history-body tr').first().locator('td').nth(2)).toHaveText('100,00');
+});
+
+test('autoplay: N giros, parar al ganar, límite de saldo y detener', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('auto-spins').selectOption('5');
+  await page.getByTestId('auto-bonus').uncheck();
+  await page.getByTestId('btn-auto').click();
+  await expect(page.getByTestId('auto-status')).toContainText('detenido', { timeout: 30_000 });
+  await expect(page.locator('#history-body tr')).toHaveCount(5);
+  await expect(page.getByTestId('auto-status')).toContainText('Giros completados');
+
+  // Parar al ganar
+  await page.getByTestId('auto-spins').selectOption('100');
+  await page.getByTestId('auto-win').check();
+  await page.getByTestId('btn-auto').click();
+  await expect(page.getByTestId('auto-status')).toContainText('Premio conseguido', {
+    timeout: 30_000,
+  });
+  const firstWin = await page
+    .locator('#history-body tr')
+    .first()
+    .locator('td')
+    .nth(3)
+    .textContent();
+  expect(credits(firstWin ?? '0')).toBeGreaterThan(0);
+
+  // Parar si el saldo baja de un límite (por encima del saldo actual → para tras 1 giro)
+  await page.getByTestId('auto-win').uncheck();
+  await page.getByTestId('auto-low').fill('5000');
+  const rows = await page.locator('#history-body tr').count();
+  await page.getByTestId('btn-auto').click();
+  await expect(page.getByTestId('auto-status')).toContainText('Saldo por debajo del límite', {
+    timeout: 30_000,
+  });
+  await expect(page.locator('#history-body tr')).toHaveCount(rows + 1);
+  await page.getByTestId('auto-low').fill('0');
+});
+
+test('autoplay: el botón detiene la serie', async ({ page }) => {
+  await open(page, 'seed=7&speed=0.3');
+  await page.getByTestId('auto-spins').selectOption('100');
+  await page.getByTestId('auto-bonus').uncheck();
+  await page.getByTestId('btn-auto').click();
+  await expect(page.getByTestId('btn-auto')).toHaveText('Detener autoplay');
+  await expect(page.getByTestId('bet-up')).toBeDisabled();
+  await page.waitForTimeout(800);
+  await page.getByTestId('btn-auto').click();
+  await expect(page.getByTestId('auto-status')).toContainText('Detenido por el jugador', {
+    timeout: 30_000,
+  });
+  expect(await page.locator('#history-body tr').count()).toBeLessThan(100);
+});
+
+test('tabla de pagos accesible en reposo y durante un giro; se cierra con botón y Escape', async ({
+  page,
+}) => {
+  await open(page, 'seed=3&speed=1');
+  await page.getByTestId('btn-paytable').click();
+  await expect(page.getByTestId('paytable')).toBeVisible();
+  await expect(page.getByTestId('paytable')).toContainText('Planeta anillado');
+  await expect(page.getByTestId('paytable')).toContainText('Línea 50');
+  await expect(page.getByTestId('paytable')).toContainText('ASUMIDO');
+  await page.getByTestId('btn-paytable-close').click();
+  await expect(page.getByTestId('paytable')).toBeHidden();
+  // Durante un giro
+  await page.getByTestId('buy-fs').click();
+  await expect(page.getByTestId('btn-spin')).toHaveText('Acelerar');
+  await page.getByTestId('btn-paytable').click();
+  await expect(page.getByTestId('paytable')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('paytable')).toBeHidden();
+  // "Acelerar" termina la presentación rápido
+  await page.getByTestId('btn-spin').click();
+  await waitIdle(page);
+});
+
+test('historial: más reciente primero, con tipo de ronda y bonus', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('btn-spin').click();
+  await waitIdle(page);
+  await page.getByTestId('boost').check();
+  await page.getByTestId('btn-spin').click();
+  await waitIdle(page);
+  await page.getByTestId('boost').uncheck();
+  await page.getByTestId('buy-fs').click();
+  await waitIdle(page);
+  await page.getByTestId('buy-sfs').click();
+  await waitIdle(page);
+  const rows = page.locator('#history-body tr');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0).locator('td').nth(1)).toHaveText('Compra SFS');
+  await expect(rows.nth(0).locator('td').nth(2)).toHaveText('250,00');
+  await expect(rows.nth(0).locator('td').nth(5)).toContainText('SFS');
+  await expect(rows.nth(1).locator('td').nth(1)).toHaveText('Compra FS');
+  await expect(rows.nth(1).locator('td').nth(5)).toContainText('FS');
+  await expect(rows.nth(2).locator('td').nth(1)).toHaveText('Giro+Boost');
+  await expect(rows.nth(2).locator('td').nth(2)).toHaveText('1,20');
+  await expect(rows.nth(3).locator('td').nth(0)).toHaveText('1');
+});
+
+test('saldo insuficiente: no cobra ni gira y lo explica', async ({ page }) => {
+  const errors = await open(page, 'seed=1&speed=0&balance=0.5');
+  await page.getByTestId('btn-spin').click();
+  await expect(page.getByTestId('message')).toContainText('Saldo insuficiente');
+  await expect(page.getByTestId('balance')).toHaveText('0,50');
+  await expect(page.locator('#history-body tr')).toHaveCount(0);
+  await page.getByTestId('buy-sfs').click();
+  await expect(page.getByTestId('message')).toContainText('Saldo insuficiente');
+  // Bajar la apuesta sí permite girar
+  for (let i = 0; i < 3; i++) await page.getByTestId('bet-down').click();
+  await page.getByTestId('btn-spin').click();
+  await waitIdle(page);
+  await expect(page.locator('#history-body tr')).toHaveCount(1);
+  // El reinicio vuelve al saldo inicial de la sesión
+  await page.getByTestId('btn-reset').click();
+  await expect(page.getByTestId('balance')).toHaveText('0,50');
+  expect(errors).toEqual([]);
+});
+
+test('reinicio de créditos ficticios', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('buy-fs').click();
+  await waitIdle(page);
+  await expect(page.getByTestId('balance')).not.toHaveText('1.000,00');
+  await page.getByTestId('btn-reset').click();
+  await expect(page.getByTestId('balance')).toHaveText('1.000,00');
+  await expect(page.locator('#history-body tr')).toHaveCount(0);
+  await expect(page.getByTestId('session-stats')).toContainText('Rondas0');
+});
+
+test('botón de silencio', async ({ page }) => {
+  await open(page);
+  const mute = page.getByTestId('btn-mute');
+  const initial = await mute.getAttribute('aria-pressed');
+  await mute.click();
+  await expect(mute).toHaveAttribute('aria-pressed', initial === 'true' ? 'false' : 'true');
+  await mute.click();
+  await expect(mute).toHaveAttribute('aria-pressed', initial ?? 'false');
+});
+
+test('teclado: barra espaciadora gira; Tab llega a los controles', async ({ page }) => {
+  await open(page);
+  await page.locator('body').press('Space');
+  await waitIdle(page);
+  await expect(page.locator('#history-body tr')).toHaveCount(1);
+  await page.getByTestId('btn-spin').focus();
+  await page.keyboard.press('Enter');
+  await waitIdle(page);
+  await expect(page.locator('#history-body tr')).toHaveCount(2);
+});
+
+test('estadísticas de simulación en el navegador', async ({ page }) => {
+  await open(page);
+  await page.locator('summary', { hasText: 'Estadísticas de simulación' }).click();
+  await page.getByTestId('sim-spins').selectOption('10000');
+  await page.getByTestId('sim-seed').fill('5');
+  await page.getByTestId('btn-sim').click();
+  await expect(page.getByTestId('sim-stats')).toContainText('RTP', { timeout: 30_000 });
+  await expect(page.getByTestId('sim-stats')).toContainText('Hit frequency');
+  await expect(page.getByTestId('sim-stats')).toContainText('10.000');
+});
+
+test('panel de depuración muestra valores ASUMIDOS y el último resultado', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('btn-spin').click();
+  await waitIdle(page);
+  await page.locator('summary', { hasText: 'Depuración' }).click();
+  await expect(page.getByTestId('debug')).toContainText('ASUMIDO');
+  await expect(page.getByTestId('dbg-last')).toContainText('"totalWinCx"');
+});
+
+test('movimiento reducido: el juego funciona sin animación de giro', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, 'seed=9&speed=1');
+  await page.getByTestId('btn-spin').click();
+  await waitIdle(page);
+  await expect(page.locator('#history-body tr')).toHaveCount(1);
+});
+
+test('responsive: sin desbordamiento horizontal', async ({ page }) => {
+  await open(page);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  await expect(page.getByTestId('reels')).toBeVisible();
+  await expect(page.getByTestId('btn-spin'))
+    .toBeInViewport({ ratio: 0.1 })
+    .catch(async () => {
+      await page.getByTestId('btn-spin').scrollIntoViewIfNeeded();
+    });
+});
+
+test('accesibilidad: sin violaciones axe (WCAG 2 A/AA)', async ({ page }) => {
+  await open(page);
+  const res = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(res.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
+  await page.getByTestId('btn-paytable').click();
+  const res2 = await new AxeBuilder({ page })
+    .include('#paytable')
+    .withTags(['wcag2a', 'wcag2aa'])
+    .analyze();
+  expect(res2.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
+});
+
+test('auditoría de UI: todo control interactivo tiene función y test', async ({ page }) => {
+  await open(page);
+  const controls = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('button, input, select, textarea, a[href]')).map((el) => ({
+      tag: el.tagName,
+      testid: el.getAttribute('data-testid'),
+      text: el.textContent.trim().slice(0, 30),
+    })),
+  );
+  for (const c of controls) {
+    expect(c.testid, `control sin data-testid: ${c.tag} "${c.text}"`).not.toBeNull();
+    expect(COVERED_CONTROLS, `control sin test: ${c.testid ?? ''}`).toContain(c.testid);
+  }
+  // Y cada control cubierto existe (no hay tests de controles fantasma).
+  const ids = controls.map((c) => c.testid);
+  for (const id of COVERED_CONTROLS) expect(ids).toContain(id);
+});

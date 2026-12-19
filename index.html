@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Nebula Rift: simulador de tragaperras con créditos ficticios. Solo +18. Sin premios reales."
+    />
+    <title>Nebula Rift — simulador (créditos ficticios)</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/ui/style.css" />
+  </head>
+  <body>
+    <p class="disclaimer" role="note" data-testid="disclaimer">
+      <strong>Créditos ficticios · Solo +18 · Sin dinero real ni premios reales.</strong>
+      Simulador de entretenimiento; los resultados no tienen valor económico.
+    </p>
+    <header class="topbar">
+      <h1>Nebula Rift</h1>
+      <div class="topbar-actions">
+        <button type="button" id="btn-paytable" data-testid="btn-paytable" aria-haspopup="dialog">
+          Tabla de pagos
+        </button>
+        <button type="button" id="btn-mute" data-testid="btn-mute" aria-pressed="false">
+          Sonido: sí
+        </button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="stage" aria-label="Rejilla de juego">
+        <div class="hud">
+          <span>Multiplicador: <strong id="hud-mult" data-testid="hud-mult">—</strong></span>
+          <span>Bonus: <strong id="hud-bonus" data-testid="hud-bonus">—</strong></span>
+          <span>Premio: <strong id="hud-win" data-testid="hud-win">0,00</strong></span>
+        </div>
+        <canvas
+          id="reels"
+          data-testid="reels"
+          role="img"
+          aria-label="Rejilla de 5 por 5 símbolos"
+        ></canvas>
+        <p id="message" class="message" data-testid="message" role="status" aria-live="polite">
+          Pulsa Girar o la barra espaciadora.
+        </p>
+        <p id="grid-text" class="visually-hidden" data-testid="grid-text" aria-live="polite"></p>
+      </section>
+
+      <section class="controls" aria-label="Controles">
+        <div class="balance">
+          Saldo: <strong id="balance" data-testid="balance">0,00</strong> créditos
+        </div>
+        <div class="bet" role="group" aria-label="Apuesta">
+          <button type="button" id="bet-down" data-testid="bet-down" aria-label="Bajar apuesta">
+            −
+          </button>
+          <span>Apuesta: <strong id="bet" data-testid="bet" aria-live="polite">1,00</strong></span>
+          <button type="button" id="bet-up" data-testid="bet-up" aria-label="Subir apuesta">
+            +
+          </button>
+        </div>
+        <label class="check">
+          <input type="checkbox" id="boost" data-testid="boost" />
+          Apuesta Boost (coste ×1,2, más dispersores) <span class="tag">PARCIAL</span>
+        </label>
+        <button type="button" id="btn-spin" class="spin" data-testid="btn-spin">Girar</button>
+        <div class="buy" role="group" aria-label="Compra de bonus">
+          <button type="button" id="buy-fs" data-testid="buy-fs">
+            Comprar Free Spins (<span id="cost-fs">100,00</span>)
+          </button>
+          <button type="button" id="buy-sfs" data-testid="buy-sfs">
+            Comprar Super Free Spins (<span id="cost-sfs">250,00</span>)
+          </button>
+        </div>
+
+        <fieldset class="autoplay">
+          <legend>Autoplay</legend>
+          <label
+            >Giros
+            <select id="auto-spins" data-testid="auto-spins">
+              <option value="5">5</option>
+              <option value="10" selected>10</option>
+              <option value="25">25</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+            </select>
+          </label>
+          <label class="check"
+            ><input type="checkbox" id="auto-win" data-testid="auto-win" /> Parar al ganar</label
+          >
+          <label class="check"
+            ><input type="checkbox" id="auto-bonus" data-testid="auto-bonus" checked /> Parar en
+            bonus</label
+          >
+          <label
+            >Parar si el saldo baja de
+            <input
+              type="number"
+              id="auto-low"
+              data-testid="auto-low"
+              min="0"
+              step="1"
+              value="0"
+              inputmode="decimal"
+            />
+          </label>
+          <button type="button" id="btn-auto" data-testid="btn-auto">Iniciar autoplay</button>
+          <p id="auto-status" data-testid="auto-status" aria-live="polite"></p>
+        </fieldset>
+
+        <button type="button" id="btn-reset" data-testid="btn-reset">
+          Reiniciar créditos ficticios
+        </button>
+      </section>
+
+      <section class="panels">
+        <details open>
+          <summary>Historial de giros</summary>
+          <table class="history" data-testid="history">
+            <caption class="visually-hidden">
+              Últimas rondas
+            </caption>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Tipo</th>
+                <th>Coste</th>
+                <th>Premio</th>
+                <th>×</th>
+                <th>Bonus</th>
+              </tr>
+            </thead>
+            <tbody id="history-body"></tbody>
+          </table>
+        </details>
+        <details open>
+          <summary>Estadísticas de la sesión</summary>
+          <dl class="stats" id="session-stats" data-testid="session-stats"></dl>
+        </details>
+        <details>
+          <summary>Estadísticas de simulación</summary>
+          <div class="sim">
+            <label
+              >Giros
+              <select id="sim-spins" data-testid="sim-spins">
+                <option value="10000">10 000</option>
+                <option value="100000" selected>100 000</option>
+                <option value="1000000">1 000 000</option>
+              </select>
+            </label>
+            <label
+              >Semilla <input type="number" id="sim-seed" data-testid="sim-seed" value="42"
+            /></label>
+            <button type="button" id="btn-sim" data-testid="btn-sim">Simular</button>
+            <dl class="stats" id="sim-stats" data-testid="sim-stats"></dl>
+            <p class="note">
+              Calibración completa (10 M–40 M giros): <code>docs/CALIBRATION.md</code>.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>Depuración</summary>
+          <div class="debug" data-testid="debug">
+            <p>
+              RNG: <strong id="dbg-rng"></strong> · fps de giro: <strong id="dbg-fps">—</strong>
+            </p>
+            <h3>Valores ASUMIDOS (no públicos en el juego de referencia)</h3>
+            <ul id="dbg-assumptions"></ul>
+            <h3>Último resultado del motor</h3>
+            <pre id="dbg-last" data-testid="dbg-last"></pre>
+          </div>
+        </details>
+      </section>
+    </main>
+
+    <dialog id="paytable" data-testid="paytable" aria-labelledby="paytable-title">
+      <div class="dialog-head">
+        <h2 id="paytable-title">Tabla de pagos y reglas</h2>
+        <button type="button" id="btn-paytable-close" data-testid="btn-paytable-close" autofocus>
+          Cerrar
+        </button>
+      </div>
+      <div id="paytable-body"></div>
+    </dialog>
+
+    <script type="module" src="/ui/main.ts"></script>
+  </body>
+</html>

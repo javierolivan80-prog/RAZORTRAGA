@@ -1,0 +1,115 @@
+/** Sonido 100 % sintetizado con Web Audio API (sin muestras externas). */
+export type Sfx =
+  'spin' | 'stop' | 'reveal' | 'win' | 'bigWin' | 'bonus' | 'nudge' | 'error' | 'click';
+
+export class SynthAudio {
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  muted: boolean;
+
+  constructor(muted: boolean) {
+    this.muted = muted;
+  }
+
+  private ensure(): AudioContext | null {
+    if (this.muted) return null;
+    if (!this.ctx) {
+      const AC = globalThis.AudioContext as typeof AudioContext | undefined;
+      if (!AC) return null;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = 0.25;
+      this.master.connect(this.ctx.destination);
+    }
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    return this.ctx;
+  }
+
+  private tone(
+    freq: number,
+    start: number,
+    dur: number,
+    type: OscillatorType,
+    vol = 1,
+    slideTo?: number,
+  ): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    const t0 = ctx.currentTime + start;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(g).connect(this.master);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
+  }
+
+  private noise(start: number, dur: number, freq: number, vol: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1; // ruido visual/sonoro, no afecta al juego
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = freq;
+    const g = ctx.createGain();
+    const t0 = ctx.currentTime + start;
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f).connect(g).connect(this.master);
+    src.start(t0);
+  }
+
+  play(sfx: Sfx): void {
+    if (!this.ensure()) return;
+    switch (sfx) {
+      case 'spin':
+        this.noise(0, 0.5, 900, 0.25);
+        this.tone(180, 0, 0.5, 'sawtooth', 0.08, 420);
+        break;
+      case 'stop':
+        this.tone(220, 0, 0.08, 'square', 0.15, 110);
+        break;
+      case 'click':
+        this.tone(660, 0, 0.05, 'triangle', 0.2);
+        break;
+      case 'reveal':
+        this.tone(300, 0, 0.35, 'sine', 0.35, 1200);
+        this.noise(0, 0.3, 3000, 0.1);
+        break;
+      case 'nudge':
+        this.tone(160, 0, 0.15, 'triangle', 0.3, 90);
+        break;
+      case 'win':
+        [523, 659, 784].forEach((f, i) => {
+          this.tone(f, i * 0.08, 0.25, 'triangle', 0.3);
+        });
+        break;
+      case 'bigWin':
+        [523, 659, 784, 1047, 1319].forEach((f, i) => {
+          this.tone(f, i * 0.1, 0.5, 'square', 0.15);
+          this.tone(f / 2, i * 0.1, 0.5, 'sine', 0.25);
+        });
+        break;
+      case 'bonus':
+        [392, 523, 659, 784, 1047].forEach((f, i) => {
+          this.tone(f, i * 0.12, 0.6, 'sawtooth', 0.12);
+        });
+        this.noise(0.5, 0.8, 600, 0.15);
+        break;
+      case 'error':
+        this.tone(200, 0, 0.18, 'square', 0.2);
+        this.tone(150, 0.18, 0.25, 'square', 0.2);
+        break;
+    }
+  }
+}

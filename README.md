@@ -24,7 +24,10 @@ se menciona en la documentación (`docs/SPEC.md`).
 
 ```bash
 npm install
+npm run dev                      # juego en el navegador
 npm test                         # tests unitarios, golden, propiedades y estadísticos (vitest)
+npm run e2e                      # tests E2E Playwright (escritorio + móvil, incluye auditoría axe)
+npm run build                    # build de producción en dist/
 npm run sim -- --spins 10000000 --seed 42           # simulación Monte Carlo (juego base)
 npm run sim -- --spins 10000000 --seed 42 --boost   # con apuesta Boost
 npm run sim -- --spins 2000000 --seed 42 --mode buyFS    # compra de Free Spins
@@ -51,7 +54,13 @@ engine/   Lógica pura (sin DOM). config + RNG → resultado de ronda serializab
 config/   Todo lo que define el juego (tiras, pesos, paytable, líneas, bonus, apuestas)
 scripts/  sim.ts, calibrate.ts, gen-strips.ts
 tests/    vitest
-ui/       (Fase 3) solo presenta lo que devuelve el motor; nunca decide premios
+ui/       Presentación: solo muestra lo que devuelve el motor; nunca decide premios
+  main.ts       controlador (controles, autoplay, historial, estadísticas, paytable, depuración)
+  reels.ts      render Canvas 2D de la rejilla y animaciones
+  symbols.ts    símbolos vectoriales originales
+  audio.ts      sonido sintetizado (Web Audio API)
+  logic.ts      lógica pura de UI (formato, apuesta, autoplay) — con tests
+e2e/      tests Playwright
 docs/     SPEC.md, CALIBRATION.md, sim/ (salidas de simulación)
 ```
 
@@ -84,6 +93,25 @@ alcanzó el tope de 10 000x.
 `compileGame` valida la config y rechaza valores incoherentes. Si cambias la config, hay que
 recalibrar (`npm run calibrate`) y regenerar los golden (`npx vitest run -u tests/golden.test.ts`).
 
-## Calibración
+## Calibración (resultados)
 
-Resumen en `docs/CALIBRATION.md`. Objetivo: RTP 96,27 % con volatilidad muy alta.
+Objetivo: RTP 96,27 % (público), volatilidad muy alta. Tolerancia declarada: ± 0,5 puntos.
+
+| Modo                           | RTP estimado (40 M giros) | Simulación oficial 10 M, semilla 42 |
+| ------------------------------ | ------------------------- | ----------------------------------- |
+| Base                           | 96,26 %                   | 95,77 % ± 0,69                      |
+| Boost (×1,2)                   | 96,67 %                   | 96,12 % ± 0,68                      |
+| Compra Free Spins (100x)       | 96,62 %                   | 96,79 % ± 0,16                      |
+| Compra Super Free Spins (250x) | 96,31 %                   | 96,49 % ± 0,17                      |
+
+Hit frequency 25,5 %, σ ≈ 22× la apuesta, Free Spins 1/174, Super Free Spins 1/1 497,
+máximo 10 000x alcanzado. Detalle en `docs/CALIBRATION.md`.
+
+## Parámetros de URL (pruebas)
+
+`?seed=N` (RNG con semilla), `?balance=C` (saldo inicial), `?speed=0` (sin esperas), `?motion=reduce`.
+
+## Aviso
+
+Créditos ficticios. Solo +18. Sin dinero real, sin pagos, sin conexión a casinos. Si el juego deja
+de ser entretenimiento, busca ayuda (en España: jugarbien.es).

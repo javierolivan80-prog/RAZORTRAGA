@@ -1,0 +1,523 @@
+/**
+ * Controlador de la interfaz. Solo presenta lo que devuelve el motor: nunca decide premios.
+ *
+ * Parámetros de URL (para pruebas/depuración):
+ *   ?seed=N     RNG con semilla (si no, crypto.getRandomValues)
+ *   ?balance=C  saldo inicial en créditos
+ *   ?speed=F    factor de duración de animaciones (0 = instantáneo)
+ *   ?motion=reduce  fuerza movimiento reducido
+ */
+import { GAME_CONFIG } from '../config/game.ts';
+import {
+  CryptoRng,
+  GameSession,
+  Xoshiro128ss,
+  addRound,
+  compileGame,
+  emptyStats,
+  playRound,
+  stakeFor,
+  summarize,
+  type RoundMode,
+  type RoundRequest,
+  type RoundResult,
+  type Rng,
+  type StageResult,
+} from '../engine/index.ts';
+import { SynthAudio } from './audio.ts';
+import {
+  afterAutoplayRound,
+  formatCredits,
+  startAutoplay,
+  stepBet,
+  stopAutoplay,
+  winTier,
+  type AutoplaySettings,
+  type AutoplayState,
+} from './logic.ts';
+import { ReelView } from './reels.ts';
+import { drawSymbol } from './symbols.ts';
+
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- conversión tipada de getElementById
+const $ = <T extends HTMLElement>(id: string): T => {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`Falta #${id}`);
+  return el as T;
+};
+
+const params = new URLSearchParams(location.search);
+const seedParam = params.get('seed');
+const rng: Rng = seedParam !== null ? new Xoshiro128ss(Number(seedParam)) : new CryptoRng();
+const startBalance =
+  params.get('balance') !== null
+    ? Math.round(Number(params.get('balance')) * 1000)
+    : GAME_CONFIG.bet.startingBalance;
+const speedParam = params.get('speed');
+const baseSpeed = speedParam !== null ? Math.max(0, Number(speedParam)) : 1;
+const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
+const reducedMotion = (): boolean => params.get('motion') === 'reduce' || motionQuery.matches;
+
+const game = compileGame(GAME_CONFIG);
+const session = new GameSession(game, rng, startBalance);
+const audio = new SynthAudio(localStorage.getItem('nebula-muted') === '1');
+const view = new ReelView($<HTMLCanvasElement>('reels'), reducedMotion);
+const NAMES = new Map(GAME_CONFIG.symbols.map((s) => [s.id, s.name]));
+
+// ------------------------------------------------------------------ estado UI
+let betIndex = GAME_CONFIG.bet.defaultLevel;
+let busy = false;
+let speedFactor = baseSpeed;
+let displayedBalance = session.balance;
+let autoplay: AutoplayState | null = null;
+let roundCounter = 0;
+let lastResult: RoundResult | null = null;
+
+const bet = (): number => GAME_CONFIG.bet.levels[betIndex] ?? 100;
+const boostOn = (): boolean => $<HTMLInputElement>('boost').checked;
+
+function wait(ms: number): Promise<void> {
+  const d = ms * speedFactor * (reducedMotion() ? 0.3 : 1);
+  return d <= 0 ? Promise.resolve() : new Promise((r) => setTimeout(r, d));
+}
+
+function setMessage(text: string): void {
+  $('message').textContent = text;
+}
+
+// ------------------------------------------------------------------ render de controles
+function renderControls(): void {
+  $('balance').textContent = formatCredits(displayedBalance);
+  $('bet').textContent = formatCredits(bet());
+  $('cost-fs').textContent = formatCredits(bet() * GAME_CONFIG.buyCost.FS);
+  $('cost-sfs').textContent = formatCredits(bet() * GAME_CONFIG.buyCost.SFS);
+  const autoRunning = autoplay?.running === true;
+  const lock = busy || autoRunning;
+  $<HTMLButtonElement>('bet-down').disabled = lock || betIndex === 0;
+  $<HTMLButtonElement>('bet-up').disabled = lock || betIndex === GAME_CONFIG.bet.levels.length - 1;
+  $<HTMLInputElement>('boost').disabled = lock;
+  $<HTMLButtonElement>('buy-fs').disabled = lock;
+  $<HTMLButtonElement>('buy-sfs').disabled = lock;
+  $<HTMLButtonElement>('btn-reset').disabled = lock;
+  for (const id of ['auto-spins', 'auto-win', 'auto-bonus', 'auto-low']) {
+    $<HTMLInputElement>(id).disabled = autoRunning;
+  }
+  $<HTMLButtonElement>('btn-spin').textContent = busy ? 'Acelerar' : 'Girar';
+  $<HTMLButtonElement>('btn-spin').disabled = autoRunning && !busy;
+  $<HTMLButtonElement>('btn-auto').textContent = autoRunning
+    ? 'Detener autoplay'
+    : 'Iniciar autoplay';
+  $<HTMLButtonElement>('btn-mute').textContent = audio.muted ? 'Sonido: no' : 'Sonido: sí';
+  $<HTMLButtonElement>('btn-mute').setAttribute('aria-pressed', String(audio.muted));
+}
+
+function renderSessionStats(): void {
+  const s = session.snapshot().stats;
+  const rtp = s.totalStaked > 0 ? (s.totalWon / s.totalStaked) * 100 : 0;
+  const rows: [string, string][] = [
+    ['Rondas', String(s.rounds)],
+    ['Apostado', formatCredits(s.totalStaked)],
+    ['Ganado', formatCredits(s.totalWon)],
+    ['Resultado neto', formatCredits(s.totalWon - s.totalStaked)],
+    ['RTP de la sesión', `${rtp.toFixed(2)} %`],
+    ['Rondas con premio', s.rounds ? `${((s.wins / s.rounds) * 100).toFixed(1)} %` : '—'],
+    ['Bonus', String(s.bonuses)],
+    ['Mayor premio', `${formatCredits(s.biggestWin)} (${s.biggestWinX.toFixed(2)}x)`],
+  ];
+  $('session-stats').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+}
+
+function modeLabel(r: RoundResult): string {
+  if (r.request.mode === 'buyFS') return 'Compra FS';
+  if (r.request.mode === 'buySFS') return 'Compra SFS';
+  return r.request.boost ? 'Giro+Boost' : 'Giro';
+}
+
+function addHistory(r: RoundResult): void {
+  const tr = document.createElement('tr');
+  const bonus = r.bonus ? `${r.bonus.kind} (${r.bonus.spins.length})` : '—';
+  const cells = [
+    String(roundCounter),
+    modeLabel(r),
+    formatCredits(r.stake),
+    formatCredits(r.totalWin),
+    (r.totalWinCx / 100).toFixed(2),
+    bonus + (r.capped ? ' · TOPE' : ''),
+  ];
+  for (const c of cells) {
+    const td = document.createElement('td');
+    td.textContent = c;
+    tr.appendChild(td);
+  }
+  const body = $('history-body');
+  body.prepend(tr);
+  while (body.children.length > 100) body.lastElementChild?.remove();
+}
+
+function describeGrid(stage: StageResult): string {
+  return stage.grid
+    .map((col, r) => `Rodillo ${r + 1}: ${col.map((id) => NAMES.get(id) ?? id).join(', ')}`)
+    .join('. ');
+}
+
+// ------------------------------------------------------------------ presentación
+async function animateStage(
+  stage: StageResult,
+  winSoFar: { cx: number },
+  betMc: number,
+): Promise<void> {
+  view.startSpin();
+  audio.play('spin');
+  await wait(450);
+  const shown = stage.reelGrid.map((col, r) =>
+    col.map((id, f) => (stage.mysteryMask[r]?.[f] ? 'nebula' : id)),
+  );
+  for (let r = 0; r < 5; r++) {
+    await wait(r === 0 ? 0 : 140);
+    view.grid[r] = [...(shown[r] ?? [])];
+    view.stopReel(r);
+    audio.play('stop');
+  }
+  view.setGrid(shown);
+  if (stage.reveal) {
+    await wait(350);
+    view.flash();
+    audio.play('reveal');
+    view.setGrid(stage.grid);
+    setMessage(`Las nebulosas revelan: ${NAMES.get(stage.reveal) ?? stage.reveal}`);
+  }
+  $('grid-text').textContent = describeGrid(stage);
+  if (stage.instantWins.length) {
+    view.setLabels(
+      stage.instantWins.map((w) => ({
+        reel: w.reel,
+        row: w.row,
+        text: formatCredits((w.prizeCx * stage.multiplier * betMc) / 100),
+      })),
+    );
+    audio.play('win');
+    await wait(500);
+  }
+  const lines = stage.lineWins;
+  const maxShow = speedFactor < 0.5 ? 0 : 6;
+  for (const lw of lines.slice(0, maxShow)) {
+    view.showLine(lw.positions, lw.symbol);
+    setMessage(
+      `Línea ${lw.line + 1}: ${lw.count} × ${NAMES.get(lw.symbol) ?? lw.symbol} = ${formatCredits((lw.payCx * stage.multiplier * betMc) / 100)}`,
+    );
+    await wait(380);
+  }
+  if (stage.winCx > 0) {
+    winSoFar.cx += stage.winCx;
+    $('hud-win').textContent = formatCredits((winSoFar.cx * betMc) / 100);
+    if (lines.length) audio.play('win');
+  }
+}
+
+async function present(r: RoundResult): Promise<void> {
+  const winSoFar = { cx: 0 };
+  const betMc = r.request.bet;
+  $('hud-win').textContent = formatCredits(0);
+  $('hud-mult').textContent = '—';
+  $('hud-bonus').textContent = '—';
+  if (r.base) await animateStage(r.base, winSoFar, betMc);
+  if (r.bonus) {
+    const b = r.bonus;
+    const title = b.kind === 'FS' ? 'FREE SPINS' : 'SUPER FREE SPINS';
+    view.setBanner(title, `Multiplicador inicial x${b.startMultiplier}`);
+    audio.play('bonus');
+    setMessage(`¡${title}! Las nebulosas bajan una fila por tirada y el multiplicador sube.`);
+    $('hud-bonus').textContent = b.kind;
+    await wait(1400);
+    view.setBanner(null);
+    for (const s of b.spins) {
+      view.setStacks(s.stacksBefore);
+      $('hud-mult').textContent = `x${s.multiplier}`;
+      $('hud-bonus').textContent = `${b.kind} · tirada ${s.index + 1}`;
+      await animateStage(s, winSoFar, betMc);
+      if (s.retriggers > 0) {
+        setMessage(`¡${s.retriggers} baliza(s)! Las nebulosas se alargan.`);
+        audio.play('bonus');
+        await wait(500);
+      }
+      view.setStacks(s.stacksAfter);
+      audio.play('nudge');
+      await wait(250);
+    }
+    view.setStacks([]);
+  }
+  $('hud-win').textContent = formatCredits(r.totalWin);
+  const tier = winTier(r.totalWinCx / 100);
+  if (tier === 'big' || tier === 'mega' || tier === 'max') {
+    const text =
+      tier === 'max' ? '¡PREMIO MÁXIMO!' : tier === 'mega' ? '¡MEGA PREMIO!' : '¡GRAN PREMIO!';
+    view.setBanner(text, `${formatCredits(r.totalWin)} créditos ficticios`);
+    view.celebrate(tier === 'big' ? 1 : 3);
+    audio.play('bigWin');
+    await wait(1600);
+    view.setBanner(null);
+  }
+  if (r.capped)
+    setMessage(`Premio máximo de ${GAME_CONFIG.maxWinX.toLocaleString('es-ES')}x alcanzado.`);
+  else if (r.totalWin > 0) setMessage(`Premio: ${formatCredits(r.totalWin)} créditos ficticios.`);
+  else setMessage('Sin premio esta vez.');
+}
+
+async function runRound(mode: RoundMode): Promise<boolean> {
+  if (busy) {
+    speedFactor = Math.min(speedFactor, 0.08);
+    return false;
+  }
+  const req: RoundRequest = { bet: bet(), mode, boost: mode === 'spin' && boostOn() };
+  if (!session.canAfford(req)) {
+    audio.play('error');
+    setMessage(
+      `Saldo insuficiente: necesitas ${formatCredits(stakeFor(game, req))} y tienes ${formatCredits(session.balance)}. Baja la apuesta o reinicia los créditos ficticios.`,
+    );
+    return false;
+  }
+  busy = true;
+  speedFactor = baseSpeed;
+  const result = session.play(req);
+  lastResult = result;
+  roundCounter++;
+  displayedBalance -= result.stake;
+  renderControls();
+  try {
+    await present(result);
+  } finally {
+    displayedBalance = session.balance;
+    busy = false;
+    speedFactor = baseSpeed;
+    addHistory(result);
+    renderSessionStats();
+    renderControls();
+    $('dbg-last').textContent = JSON.stringify(result, null, 1).slice(0, 20000);
+    $('dbg-fps').textContent = view.fps > 0 ? view.fps.toFixed(0) : '—';
+  }
+  return true;
+}
+
+// ------------------------------------------------------------------ autoplay
+function autoSettings(): AutoplaySettings {
+  return {
+    spins: Number($<HTMLSelectElement>('auto-spins').value),
+    stopOnAnyWin: $<HTMLInputElement>('auto-win').checked,
+    stopOnBonus: $<HTMLInputElement>('auto-bonus').checked,
+    stopBelowBalance: Math.max(
+      0,
+      Math.round(Number($<HTMLInputElement>('auto-low').value || 0) * 1000),
+    ),
+  };
+}
+
+async function runAutoplay(): Promise<void> {
+  const settings = autoSettings();
+  autoplay = startAutoplay(settings);
+  renderControls();
+  while (autoplay.running) {
+    $('auto-status').textContent = `Autoplay: quedan ${autoplay.remaining} giros`;
+    const req: RoundRequest = { bet: bet(), mode: 'spin', boost: boostOn() };
+    if (!session.canAfford(req)) {
+      autoplay = {
+        remaining: autoplay.remaining,
+        running: false,
+        stopReason: 'Saldo insuficiente',
+      };
+      break;
+    }
+    const played = await runRound('spin');
+    if (!played || !lastResult) break;
+    const current: AutoplayState = autoplay;
+    if (!current.running) break; // detenido por el jugador durante la ronda
+    autoplay = afterAutoplayRound(current, settings, {
+      win: lastResult.totalWin,
+      bonus: lastResult.bonus !== null,
+      balance: session.balance,
+      nextStake: stakeFor(game, req),
+    });
+    await wait(150);
+  }
+  $('auto-status').textContent = `Autoplay detenido: ${autoplay.stopReason ?? ''}`;
+  renderControls();
+}
+
+// ------------------------------------------------------------------ simulación en el navegador
+async function runSimulation(): Promise<void> {
+  const btn = $<HTMLButtonElement>('btn-sim');
+  const total = Number($<HTMLSelectElement>('sim-spins').value);
+  const seed = Number($<HTMLInputElement>('sim-seed').value || 0);
+  const simRng = new Xoshiro128ss(seed);
+  const stats = emptyStats();
+  btn.disabled = true;
+  const out = $('sim-stats');
+  const t0 = performance.now();
+  for (let done = 0; done < total;) {
+    const chunk = Math.min(20000, total - done);
+    for (let i = 0; i < chunk; i++)
+      addRound(stats, playRound(game, simRng, { bet: 100, mode: 'spin', boost: false }));
+    done += chunk;
+    out.innerHTML = `<dt>Progreso</dt><dd>${((done / total) * 100).toFixed(0)} %</dd>`;
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  const s = summarize(stats);
+  const p = (x: number) => `${(x * 100).toFixed(2)} %`;
+  const rows: [string, string][] = [
+    ['Giros', s.rounds.toLocaleString('es-ES')],
+    ['RTP', `${p(s.rtp)} (IC95 ${p(s.rtpCi95[0])}–${p(s.rtpCi95[1])})`],
+    ['Objetivo', '96,27 %'],
+    ['Hit frequency', p(s.hitFrequency)],
+    ['Volatilidad σ', `${s.stdDev.toFixed(2)}×`],
+    ['Free Spins', s.fsFrequency ? `1 de ${(1 / s.fsFrequency).toFixed(0)}` : '—'],
+    ['Super Free Spins', s.sfsFrequency ? `1 de ${(1 / s.sfsFrequency).toFixed(0)}` : '—'],
+    ['Máx. premio', `${s.maxWinX.toFixed(2)}x`],
+    ['Tiempo', `${((performance.now() - t0) / 1000).toFixed(1)} s`],
+  ];
+  out.innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  btn.disabled = false;
+}
+
+// ------------------------------------------------------------------ tabla de pagos
+function symbolIcon(id: string): string {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  if (ctx) drawSymbol(ctx, id, 0, 0, 64);
+  return `<img src="${c.toDataURL()}" width="32" height="32" alt="" />`;
+}
+
+function buildPaytable(): void {
+  const b = bet();
+  const rows = Object.entries(GAME_CONFIG.paytable)
+    .map(([id, pays]) => {
+      const cell = (n: number) => {
+        const cx = pays[n] ?? 0;
+        return `<td>${(cx / 100).toFixed(2)}x<br><small>${formatCredits((cx * b) / 100)}</small></td>`;
+      };
+      return `<tr><td>${symbolIcon(id)}${NAMES.get(id) ?? id}</td>${cell(3)}${cell(4)}${cell(5)}</tr>`;
+    })
+    .join('');
+  const prizes = GAME_CONFIG.baseInstantPrizes.map((p) => `${p.value / 100}x`).join(', ');
+  const lines = GAME_CONFIG.paylines
+    .map(
+      (l, i) =>
+        `<div><div class="mini" aria-hidden="true">${Array.from({ length: 25 }, (_, k) => {
+          const row = Math.floor(k / 5);
+          const reel = k % 5;
+          return `<span class="${l[reel] === row ? 'on' : ''}"></span>`;
+        }).join(
+          '',
+        )}</div><div class="mini-label">Línea ${i + 1}: ${l.map((r) => r + 1).join('-')}</div></div>`,
+    )
+    .join('');
+  const tag = '<span class="tag assumed">ASUMIDO</span>';
+  $('paytable-body').innerHTML = `
+    <p>Pagos por línea en múltiplos de la apuesta total (apuesta actual: ${formatCredits(b)}). Se pagan las 50 líneas, de izquierda a derecha, mínimo 3 símbolos; en cada línea solo la combinación más alta. ${tag}</p>
+    <table class="pay-table"><thead><tr><th>Símbolo</th><th>3</th><th>4</th><th>5</th></tr></thead><tbody>${rows}</tbody></table>
+    <h3>Símbolos especiales</h3>
+    <ul>
+      <li>${symbolIcon('void')} <strong>Agujero negro (comodín)</strong>: sustituye a todos los símbolos de pago.</li>
+      <li>${symbolIcon('nebula')} <strong>Nebulosa (misterio)</strong>: tras parar, todas las nebulosas revelan el mismo símbolo (de pago, comodín o cometa). ${tag}</li>
+      <li>${symbolIcon('comet')} <strong>Cometa dorado</strong>: solo aparece al revelarse una nebulosa. Cada cometa da un premio instantáneo (${prizes} la apuesta); en los bonus se multiplica. ${tag}</li>
+      <li>${symbolIcon('beacon')} <strong>Baliza</strong>: 3 en cualquier lugar activan Free Spins.</li>
+      <li>${symbolIcon('beaconPrime')} <strong>Baliza prima</strong>: 2 balizas + 1 prima activan Super Free Spins.</li>
+      <li>${symbolIcon('dust')} <strong>Polvo cósmico</strong>: bloqueador sin premio. ${tag}</li>
+    </ul>
+    <h3>Free Spins y Super Free Spins</h3>
+    <ul>
+      <li>Empiezan con los rodillos 2 y 4 cubiertos de nebulosas.</li>
+      <li>Tras cada tirada las nebulosas bajan una fila y el multiplicador sube +${GAME_CONFIG.bonus.FS.multiplierStep}. Free Spins empiezan en x${GAME_CONFIG.bonus.FS.startMultiplier}; Super Free Spins en x${GAME_CONFIG.bonus.SFS.startMultiplier}. ${tag}</li>
+      <li>Cada baliza visible alarga ${GAME_CONFIG.bonus.FS.retriggerExtend} filas las nebulosas de su rodillo. El bonus termina cuando no quedan nebulosas. ${tag}</li>
+      <li>Compra: Free Spins ${GAME_CONFIG.buyCost.FS}x la apuesta; Super Free Spins ${GAME_CONFIG.buyCost.SFS}x.</li>
+      <li>Apuesta Boost: coste ×${GAME_CONFIG.bet.boostCostPercent / 100}, más balizas en los rodillos. <span class="tag">PARCIAL</span></li>
+      <li>Premio máximo: ${GAME_CONFIG.maxWinX.toLocaleString('es-ES')}x la apuesta por ronda.</li>
+    </ul>
+    <p>RTP teórico calibrado: 96,27 % ± 0,5 (ver docs/CALIBRATION.md). Volatilidad muy alta.</p>
+    <h3>Las 50 líneas</h3>
+    <div class="lines-grid">${lines}</div>
+    <p class="note">Créditos ficticios. Solo +18. Sin dinero real ni premios reales.</p>`;
+}
+
+// ------------------------------------------------------------------ eventos
+function bind(): void {
+  $('btn-spin').addEventListener('click', () => {
+    void runRound('spin');
+  });
+  $('buy-fs').addEventListener('click', () => {
+    void runRound('buyFS');
+  });
+  $('buy-sfs').addEventListener('click', () => {
+    void runRound('buySFS');
+  });
+  $('bet-down').addEventListener('click', () => {
+    betIndex = stepBet(GAME_CONFIG.bet.levels, betIndex, -1);
+    audio.play('click');
+    renderControls();
+  });
+  $('bet-up').addEventListener('click', () => {
+    betIndex = stepBet(GAME_CONFIG.bet.levels, betIndex, 1);
+    audio.play('click');
+    renderControls();
+  });
+  $('btn-auto').addEventListener('click', () => {
+    if (autoplay?.running) {
+      autoplay = stopAutoplay(autoplay);
+      renderControls();
+    } else {
+      void runAutoplay();
+    }
+  });
+  $('btn-reset').addEventListener('click', () => {
+    session.reset();
+    displayedBalance = session.balance;
+    roundCounter = 0;
+    $('history-body').innerHTML = '';
+    renderSessionStats();
+    renderControls();
+    setMessage('Créditos ficticios reiniciados.');
+  });
+  $('btn-mute').addEventListener('click', () => {
+    audio.muted = !audio.muted;
+    localStorage.setItem('nebula-muted', audio.muted ? '1' : '0');
+    renderControls();
+  });
+  const dialog = $<HTMLDialogElement>('paytable');
+  $('btn-paytable').addEventListener('click', () => {
+    buildPaytable();
+    dialog.showModal();
+  });
+  $('btn-paytable-close').addEventListener('click', () => {
+    dialog.close();
+  });
+  $('btn-sim').addEventListener('click', () => {
+    void runSimulation();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' || e.repeat) return;
+    const t = e.target as HTMLElement | null;
+    if (t && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'SUMMARY'].includes(t.tagName)) return;
+    if (dialog.open || autoplay?.running) return;
+    e.preventDefault();
+    void runRound('spin');
+  });
+}
+
+function init(): void {
+  $('dbg-rng').textContent =
+    seedParam !== null
+      ? `xoshiro128** semilla ${seedParam} (modo prueba)`
+      : 'crypto.getRandomValues';
+  $('dbg-assumptions').innerHTML = GAME_CONFIG.assumptions
+    .map(
+      (a) =>
+        `<li><span class="tag assumed">ASUMIDO</span> <strong>${a.key}</strong>: ${a.text}</li>`,
+    )
+    .join('');
+  // Rejilla inicial de muestra (decorativa, sin premio): primeras posiciones de las tiras base.
+  view.setGrid(GAME_CONFIG.reelSets.base.map((strip) => strip.slice(0, 5)));
+  bind();
+  renderControls();
+  renderSessionStats();
+}
+
+init();
