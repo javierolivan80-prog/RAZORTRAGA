@@ -104,6 +104,7 @@ export class ReelView {
   private labels: { reel: number; row: number; text: string }[] = [];
   private meter: { text: string; tier: string } | null = null;
   private shakeAmp = 0;
+  private zoom = 0;
   private pulse = 0;
   private overlayDirty = true;
 
@@ -303,18 +304,21 @@ export class ReelView {
     this.fx.update(dt);
     if (this.spinResolve) this.stepSpin(dt);
     this.renderAll();
+    // Transformación de cámara: zoom de impacto + temblor, centrados en la escena.
+    const size = this.app.renderer.screen.width;
+    const base = size / WORLD;
+    let ox = 0;
+    let oy = 0;
     if (this.shakeAmp > 0.05) {
-      this.world.pivot.set(0, 0);
-      const s = this.world.scale.x;
-      this.world.position.set(
-        (Math.random() - 0.5) * this.shakeAmp * s,
-        (Math.random() - 0.5) * this.shakeAmp * s,
-      );
+      ox = (Math.random() - 0.5) * this.shakeAmp * base;
+      oy = (Math.random() - 0.5) * this.shakeAmp * base;
       this.shakeAmp *= Math.pow(0.002, rawDt);
-    } else if (this.world.position.x !== 0 || this.world.position.y !== 0) {
-      this.world.position.set(0, 0);
-      this.shakeAmp = 0;
-    }
+    } else this.shakeAmp = 0;
+    if (this.zoom > 0.001) this.zoom *= Math.pow(0.0015, rawDt);
+    else this.zoom = 0;
+    this.world.pivot.set(WORLD / 2, WORLD / 2);
+    this.world.scale.set(base * (1 + this.zoom));
+    this.world.position.set(size / 2 + ox, size / 2 + oy);
     if (this.overlayDirty || this.winCells || this.highlight || this.stacks.length)
       this.drawOverlay();
     this.overlayDirty = false;
@@ -616,6 +620,12 @@ export class ReelView {
   shake(amplitude: number): void {
     if (this.reducedMotion()) return;
     this.shakeAmp = Math.max(this.shakeAmp, amplitude * this.cfg.shakeScale * 2);
+  }
+
+  /** Golpe de cámara: zoom breve que se relaja (impactos y premios grandes). */
+  punch(amount: number): void {
+    if (this.reducedMotion()) return;
+    this.zoom = Math.max(this.zoom, amount);
   }
 
   flash(): void {

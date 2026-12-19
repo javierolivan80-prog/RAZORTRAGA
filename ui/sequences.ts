@@ -161,7 +161,7 @@ export class Sequences {
         const up = { dy: 0, k: base };
         await v.anim.tween({
           target: up,
-          to: { dy: -120, k: base * 1.3 },
+          to: { dy: -150, k: base * 1.45 },
           duration: 0.2,
           ease: quadOut,
           onUpdate: () => {
@@ -192,7 +192,8 @@ export class Sequences {
           size: [0.15, 0.35],
           gravity: 500,
         });
-        v.shake(4);
+        v.shake(7);
+        v.punch(0.02);
         spr.destroy();
         if (v.grid[r] && hold !== undefined) v.grid[r][f] = hold;
       }),
@@ -207,7 +208,7 @@ export class Sequences {
     const n = o.values.length;
     const idx = o.values.indexOf(o.prizeCx);
     if (n < 2 || idx < 0) return;
-    const R = 190;
+    const R = 235;
     const seg = TWO_PI / n;
     const c = center(o.reel, o.row);
     const cx = Math.min(WORLD - R - 24, Math.max(R + 24, c.x));
@@ -292,7 +293,9 @@ export class Sequences {
     };
 
     v.bus.emit({ type: 'wheelStart', values: n });
-    v.shake(3);
+    v.shake(5);
+    v.punch(0.05);
+    v.fx.lightBurst(cx, cy, 0xffd32a, 900, 0.8);
     await Promise.all([
       v.anim.tween({ target: dim, to: { alpha: 1 }, duration: 0.22 }).done,
       v.anim.tween({ target: wheel.scale, to: { x: 1, y: 1 }, duration: 0.4, ease: backOut }).done,
@@ -315,6 +318,21 @@ export class Sequences {
           last = cur;
           kick = 0.45;
           v.bus.emit({ type: 'wheelTick' });
+          if (o.quick || Math.random() < 0.6) {
+            v.fx.burst({
+              x: cx,
+              y: cy - R - 10,
+              count: 3,
+              colors: [0xfff3a0, 0xffffff],
+              kind: 'spark',
+              speed: [120, 320],
+              angle: -Math.PI / 2,
+              spread: 1.6,
+              life: [0.2, 0.45],
+              size: [0.1, 0.22],
+              gravity: 500,
+            });
+          }
         }
         kick *= 0.86;
         pointer.rotation = kick;
@@ -352,13 +370,17 @@ export class Sequences {
       v.fx.lightBurst(cx, cy, 0xfff3a0, 1000, 1.1);
       v.flash();
     }
-    v.shake(big ? 14 : 6);
+    v.shake(big ? 26 : 12);
+    v.punch(big ? 0.12 : 0.07);
+    v.fx.flash(tier, big ? 0.55 : 0.3, 0.5);
+    v.fx.shockwave(cx, cy, 0xffffff, 1300, 1.0);
+    if (value >= 10) v.fx.coinRain(big ? 60 : 30);
 
     const pop = new Text({
       text: `x${value}`,
       style: {
         ...style,
-        fontSize: 170,
+        fontSize: 210,
         fill: 0xffd32a,
         stroke: { color: 0x2a1500, width: 14 },
       },
@@ -498,8 +520,8 @@ export class Sequences {
       v.fx.burst({
         x,
         y: Math.min(WORLD - 12, y - 10),
-        count: 34,
-        colors: [0xe056fd, 0xffffff, 0x9b59b6],
+        count: 70,
+        colors: [0xe056fd, 0xffffff, 0x9b59b6, 0xffd32a],
         speed: [150, 520],
         angle: -Math.PI / 2,
         spread: 2.9,
@@ -508,8 +530,13 @@ export class Sequences {
         gravity: 600,
       });
     }
-    v.shake(16);
-    v.fx.flash(0xe056fd, 0.3, 0.5);
+    v.shake(30);
+    v.punch(0.09);
+    v.fx.flash(0xe056fd, 0.5, 0.6);
+    for (const s of after) {
+      const x = s.reel * CELL + CELL / 2;
+      v.fx.lightBurst(x, WORLD - 60, 0xe056fd, 520, 0.8);
+    }
     await a.value({
       from: 0,
       to: 1,
@@ -559,6 +586,10 @@ export class Sequences {
     const pos = { x: node.x, y: node.y };
     let swapped = false;
     v.bus.emit({ type: 'multiplierUp', value });
+    v.shake(14);
+    v.punch(0.08);
+    v.fx.flash(0xffd32a, 0.35, 0.5);
+    v.fx.coinRain(24);
     v.fx.shockwave(pos.x, pos.y, 0xe056fd, 420, 0.6);
     v.fx.lightBurst(pos.x, pos.y, 0xfff3a0, 420, 0.7);
     v.fx.burst({
@@ -581,7 +612,7 @@ export class Sequences {
           swapped = true;
           text.text = `x${value}`;
         }
-        node.scale.set(1 + 0.9 * Math.sin(Math.min(1, k * 1.6) * Math.PI) * (1 - 0.4 * k));
+        node.scale.set(1 + 1.5 * Math.sin(Math.min(1, k * 1.6) * Math.PI) * (1 - 0.4 * k));
       },
     }).done;
     node.scale.set(1);
