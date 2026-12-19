@@ -56,6 +56,7 @@ for (const t of [
   'stackLand',
   'stackExtend',
   'multiplierUp',
+  'symbolsExit',
 ] as const) {
   view.bus.on(t, () => {
     events.push(t);
@@ -76,11 +77,47 @@ async function playSpin(name: string, plans = randomPlans()): Promise<void> {
 interface Entry {
   id: string;
   label: string;
-  group: 'group-reels' | 'group-fx' | 'group-seq';
+  group: 'group-reels' | 'group-fx' | 'group-seq' | 'group-sym';
   run: () => Promise<void> | void;
 }
 
 const C = 500;
+const SHOWCASE = [
+  'planet',
+  'moon',
+  'rocket',
+  'star',
+  'shard',
+  'gear',
+  'antenna',
+  'capsule',
+  'void',
+  'beacon',
+  'beaconPrime',
+  'comet',
+  'nebula',
+  'dust',
+];
+const showcaseGrid = (): string[][] =>
+  Array.from({ length: 5 }, (_, r) =>
+    Array.from({ length: 5 }, (_, f) => SHOWCASE[(r * 5 + f) % SHOWCASE.length] ?? 'dust'),
+  );
+
+async function symbolWin(name: string, ids: readonly string[], exit = false): Promise<void> {
+  view.setGrid(showcaseGrid());
+  const g = view.grid;
+  const cells: { reel: number; row: number; id: string }[] = [];
+  for (const [reel, col] of g.entries()) {
+    for (const [row, id] of col.entries()) if (ids.includes(id)) cells.push({ reel, row, id });
+  }
+  view.playWin(cells);
+  await view.anim.wait(exit ? 1.4 : 2.6).done;
+  if (exit) await view.exitWin();
+  view.clearWin();
+  view.setGrid(showcaseGrid());
+  runs++;
+  setStatus(`${name}: terminado (${cells.length} símbolos)`);
+}
 let multiplier = 2;
 const WHEEL_VALUES = [100, 200, 300, 500, 1000, 2000, 5000, 10000, 25000];
 
@@ -124,6 +161,57 @@ const entries: Entry[] = [
       view.skipSpin();
       await p;
     },
+  },
+  {
+    id: 'sym-showcase',
+    label: 'Todos los símbolos en reposo (respiración)',
+    group: 'group-sym',
+    run: async () => {
+      view.setGrid(showcaseGrid());
+      await view.anim.wait(1.5).done;
+      runs++;
+      setStatus('sym-showcase: terminado');
+    },
+  },
+  {
+    id: 'sym-win-normal',
+    label: 'Premio: símbolos normales',
+    group: 'group-sym',
+    run: () =>
+      symbolWin('sym-win-normal', [
+        'planet',
+        'moon',
+        'rocket',
+        'star',
+        'shard',
+        'gear',
+        'antenna',
+        'capsule',
+      ]),
+  },
+  {
+    id: 'sym-win-wild',
+    label: 'Premio: Wild (vacío)',
+    group: 'group-sym',
+    run: () => symbolWin('sym-win-wild', ['void']),
+  },
+  {
+    id: 'sym-win-scatter',
+    label: 'Premio: Scatter (balizas)',
+    group: 'group-sym',
+    run: () => symbolWin('sym-win-scatter', ['beacon', 'beaconPrime']),
+  },
+  {
+    id: 'sym-win-special',
+    label: 'Premio: cometa y nebulosa',
+    group: 'group-sym',
+    run: () => symbolWin('sym-win-special', ['comet', 'nebula']),
+  },
+  {
+    id: 'sym-exit',
+    label: 'Desaparición de símbolos premiados',
+    group: 'group-sym',
+    run: () => symbolWin('sym-exit', ['star', 'planet', 'void', 'comet'], true),
   },
   {
     id: 'seq-reveal',
@@ -362,6 +450,7 @@ Object.assign(globalThis, {
     plans: () => lastPlans.map((p) => p.final),
     log: () => [...log],
     events: () => [...events],
+    winActors: () => view.winActorCount,
     fxActive: () => view.fx.activeCount,
     animActive: () => view.anim.activeCount,
     reels: REELS,

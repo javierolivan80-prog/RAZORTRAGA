@@ -289,7 +289,12 @@ async function animateStage(
     ...stage.lineWins.flatMap((l) => l.positions.map(([r, f]) => [r, f] as [number, number])),
     ...stage.instantWins.map((w) => [w.reel, w.row] as [number, number]),
   ];
-  if (winCells.length) view.setWinCells(winCells);
+  if (winCells.length) {
+    view.setWinCells(winCells);
+    view.playWin(
+      winCells.map(([reel, row]) => ({ reel, row, id: stage.grid[reel]?.[row] ?? 'dust' })),
+    );
+  }
   const lines = stage.lineWins;
   const maxShow = speedFactor < 0.5 ? 0 : 6;
   for (const lw of lines.slice(0, maxShow)) {

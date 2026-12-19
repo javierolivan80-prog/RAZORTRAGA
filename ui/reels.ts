@@ -24,6 +24,8 @@ import { SYMBOL_COLORS, drawSymbol } from './symbols.ts';
 
 import { CELL, REELS, ROWS, TEX_PX, WORLD } from './anim/layout.ts';
 import { Sequences } from './sequences.ts';
+import { idlePose, landScale, winPose } from './anim/symbolMotion.ts';
+import { quadIn, backOut } from './anim/easing.ts';
 
 export { REELS, ROWS, WORLD };
 const POOL = ROWS + 3;
@@ -81,6 +83,20 @@ export class ReelView {
   readonly effectLayer = new Container();
   readonly seq: Sequences;
   private readonly stackBack = new Graphics();
+  /** Capa de símbolos "actores" con animación de premio (sobre el oscurecido de no premiados). */
+  readonly actorLayer = new Container();
+  private actors: {
+    sprite: Sprite;
+    glow: Sprite;
+    reel: number;
+    row: number;
+    id: string;
+    t0: number;
+    phase: number;
+    sparkTick: number;
+  }[] = [];
+  private hiddenCells: { reel: number; row: number; id: string }[] = [];
+  private readonly landT: number[] = new Array<number>(REELS).fill(9);
   private stackTiles: { sprite: Sprite; reel: number; row: number }[] = [];
   private readonly badge = new Container();
   private readonly badgeText: Text;
@@ -215,6 +231,7 @@ export class ReelView {
       stackMask,
       vignette,
       this.overlay,
+      this.actorLayer,
       this.effectLayer,
       this.fx.layer,
       this.hud,
@@ -238,6 +255,7 @@ export class ReelView {
     this.hud.eventMode = 'none';
 
     this.bus.on('reelStop', (e) => {
+      this.landT[e.reel] = 0;
       // Impacto del rodillo: polvo estelar + microtemblor (solo presentación).
       if (this.reducedMotion()) return;
       const x = e.reel * CELL + CELL / 2;
@@ -302,6 +320,8 @@ export class ReelView {
     this.pulse += rawDt;
     this.anim.update(rawDt);
     this.fx.update(dt);
+    for (let r = 0; r < REELS; r++) this.landT[r] = (this.landT[r] ?? 9) + dt;
+    this.updateActors();
     if (this.spinResolve) this.stepSpin(dt);
     this.renderAll();
     // Transformación de cámara: zoom de impacto + temblor, centrados en la escena.
@@ -451,7 +471,17 @@ export class ReelView {
         s.label = id;
         s.y = y;
         const sc = CELL / TEX_PX;
-        s.scale.set(sc, sc * stretch);
+        if (!rt && !this.reducedMotion()) {
+          // Reposo: respiración propia de cada símbolo + squash al aterrizar.
+          const ip = idlePose(id, this.pulse, (r * 5 + j) * 0.7);
+          const ls = landScale(this.landT[r] ?? 9);
+          s.y = y + ip.dy;
+          s.rotation = ip.rot;
+          s.scale.set(sc * ip.sx * ls.sx, sc * ip.sy * ls.sy);
+        } else {
+          s.rotation = 0;
+          s.scale.set(sc, sc * stretch);
+        }
         s.alpha = this.quality === 'low' ? 1 - 0.3 * Math.min(1, speedN) : 1;
       }
       // Desenfoque de movimiento ∝ velocidad (alta calidad) + estelas de velocidad.
@@ -538,6 +568,160 @@ export class ReelView {
     return s;
   }
 
+  // ---------------------------------------------------------------- símbolos premiados
+  /** Los símbolos premiados cobran vida (cada familia se mueve distinto) hasta el siguiente giro. */
+  playWin(cells: readonly { reel: number; row: number; id: string }[]): void {
+    this.clearWin();
+    const reduced = this.reducedMotion();
+    for (const c of cells) {
+      const col = this.grid[c.reel];
+      if (!col) continue;
+      this.hiddenCells.push({ reel: c.reel, row: c.row, id: col[c.row] ?? c.id });
+      col[c.row] = '';
+      const glow = new Sprite(this.fxTex.dot);
+      glow.anchor.set(0.5);
+      glow.blendMode = 'add';
+      glow.tint = hex(SYMBOL_COLORS[c.id]);
+      glow.width = CELL * 1.7;
+      glow.height = CELL * 1.7;
+      glow.alpha = 0;
+      const sprite = this.symbolSprite(c.id);
+      const x = c.reel * CELL + CELL / 2;
+      const y = c.row * CELL + CELL / 2;
+      glow.position.set(x, y);
+      sprite.position.set(x, y);
+      this.actorLayer.addChild(glow, sprite);
+      this.actors.push({
+        sprite,
+        glow,
+        reel: c.reel,
+        row: c.row,
+        id: c.id,
+        t0: this.pulse,
+        phase: c.reel * 5 + c.row,
+        sparkTick: 0,
+      });
+      if (!reduced) {
+        this.fx.burst({
+          x,
+          y,
+          count: 10,
+          colors: [hex(SYMBOL_COLORS[c.id]), 0xffffff],
+          kind: 'spark',
+          speed: [100, 340],
+          life: [0.3, 0.7],
+          size: [0.12, 0.32],
+        });
+      }
+    }
+    this.renderAll();
+  }
+
+  private updateActors(): void {
+    if (this.actors.length === 0) return;
+    const reduced = this.reducedMotion();
+    for (const a of this.actors) {
+      const t = this.pulse - a.t0;
+      const x = a.reel * CELL + CELL / 2;
+      const y = a.row * CELL + CELL / 2;
+      const base = CELL / TEX_PX;
+      const p = reduced ? idlePose(a.id, 0) : winPose(a.id, t, a.phase);
+      a.sprite.position.set(x, y + p.dy);
+      a.sprite.rotation = p.rot;
+      a.sprite.scale.set(base * p.sx, base * p.sy);
+      a.glow.position.set(x, y + p.dy);
+      a.glow.alpha = Math.min(1, 0.25 + 0.6 * p.glow) * Math.min(1, t * 4);
+      // Destellos periódicos (más frecuentes en alta calidad).
+      const tick = Math.floor(t * (this.quality === 'high' ? 3 : 1.5));
+      if (!reduced && tick !== a.sparkTick) {
+        a.sparkTick = tick;
+        this.fx.burst({
+          x,
+          y: y + p.dy,
+          count: 3,
+          colors: [hex(SYMBOL_COLORS[a.id]), 0xffffff],
+          kind: 'spark',
+          speed: [60, 200],
+          life: [0.3, 0.6],
+          size: [0.1, 0.24],
+        });
+      }
+    }
+  }
+
+  /** Quita los actores de premio y devuelve los símbolos a la rejilla. */
+  clearWin(): void {
+    for (const a of this.actors) {
+      a.sprite.destroy();
+      a.glow.destroy();
+    }
+    this.actors = [];
+    for (const h of this.hiddenCells) {
+      const col = this.grid[h.reel];
+      if (col) col[h.row] = h.id;
+    }
+    this.hiddenCells = [];
+  }
+
+  get winActorCount(): number {
+    return this.actors.length;
+  }
+
+  /**
+   * Desaparición de los símbolos premiados: crecen un instante, giran y estallan en fragmentos.
+   * Las celdas quedan vacías (listas para reponerse).
+   */
+  async exitWin(): Promise<void> {
+    const actors = [...this.actors];
+    this.actors = [];
+    this.bus.emit({ type: 'symbolsExit', count: actors.length });
+    await Promise.all(
+      actors.map(async (a, i) => {
+        const x = a.reel * CELL + CELL / 2;
+        const y = a.row * CELL + CELL / 2;
+        if (!(await this.anim.wait(i * 0.05).done)) return;
+        const base = CELL / TEX_PX;
+        const st = { k: 1, rot: a.sprite.rotation, alpha: 1 };
+        await this.anim.tween({
+          target: st,
+          to: { k: 1.4 },
+          duration: 0.16,
+          ease: backOut,
+          onUpdate: () => {
+            a.sprite.scale.set(base * st.k);
+          },
+        }).done;
+        this.fx.burst({
+          x,
+          y,
+          count: 26,
+          colors: [hex(SYMBOL_COLORS[a.id]), 0xffffff, 0xffd32a],
+          kind: 'spark',
+          speed: [180, 620],
+          life: [0.4, 0.9],
+          size: [0.15, 0.4],
+          gravity: 400,
+        });
+        this.fx.shockwave(x, y, hex(SYMBOL_COLORS[a.id]), 300, 0.5);
+        await this.anim.tween({
+          target: st,
+          to: { k: 0, rot: st.rot + 3, alpha: 0 },
+          duration: 0.28,
+          ease: quadIn,
+          onUpdate: () => {
+            a.sprite.scale.set(base * st.k);
+            a.sprite.rotation = st.rot;
+            a.glow.alpha *= 0.9;
+          },
+        }).done;
+        a.sprite.destroy();
+        a.glow.destroy();
+      }),
+    );
+    this.shake(6);
+    this.hiddenCells = [];
+  }
+
   /** Marca de multiplicador del bonus (círculo con "x4"). `null` lo oculta. */
   setMultiplierBadge(value: number | null): void {
     this.badge.visible = value !== null;
@@ -549,6 +733,7 @@ export class ReelView {
   }
 
   clearDecorations(): void {
+    this.clearWin();
     this.highlight = null;
     this.labels = [];
     this.winCells = null;

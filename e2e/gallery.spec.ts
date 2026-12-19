@@ -9,6 +9,7 @@ interface GalleryHook {
   freeze(): void;
   advance(dt: number): void;
   events(): string[];
+  winActors(): number;
 }
 declare global {
   interface Window {
@@ -275,5 +276,54 @@ test.describe('galería: secuencias dramáticas', () => {
     expect(ev.filter((e) => e === 'wheelTick').length).toBeGreaterThan(5);
     expect(ev.filter((e) => e === 'wheelStop')).toHaveLength(1);
     expect(errors).toEqual([]);
+  });
+});
+
+test.describe('galería: símbolos', () => {
+  const symButtons = [
+    'g-sym-showcase',
+    'g-sym-win-normal',
+    'g-sym-win-wild',
+    'g-sym-win-scatter',
+    'g-sym-win-special',
+    'g-sym-exit',
+  ];
+
+  test('cada estado de símbolo se repite 2 veces sin errores y sin dejar actores', async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    const errors = await open(page);
+    for (const id of symButtons) {
+      for (let i = 0; i < 2; i++) {
+        const before = await runs(page);
+        await page.getByTestId(id).click();
+        await expect.poll(() => runs(page), { timeout: 30_000 }).toBe(before + 1);
+      }
+    }
+    await expect
+      .poll(
+        () => page.evaluate(() => window.__gallery.fxActive() + window.__gallery.animActive()),
+        {
+          timeout: 10_000,
+        },
+      )
+      .toBe(0);
+    expect(await page.evaluate(() => window.__gallery.winActors())).toBe(0);
+    // Tras repetir, la rejilla vuelve a mostrar todos los símbolos del escaparate.
+    const vis = await page.evaluate(() => window.__gallery.visible().flat());
+    expect(vis.every((s) => s !== '')).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('los símbolos premiados se animan de verdad (actores vivos y distintos símbolos)', async ({
+    page,
+  }) => {
+    await open(page);
+    await page.getByTestId('g-sym-win-normal').click();
+    await expect.poll(() => page.evaluate(() => window.__gallery.winActors())).toBeGreaterThan(4);
+    await expect(page.getByTestId('gallery-status')).toContainText('sym-win-normal: terminado', {
+      timeout: 15_000,
+    });
   });
 });

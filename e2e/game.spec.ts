@@ -109,6 +109,7 @@ test('saldo inicial de 10 créditos ficticios y recarga escondida en el título'
 test('el mensaje de resultado es veraz: dice si hay pérdida neta (sin disfrazarla de premio)', async ({
   page,
 }) => {
+  test.setTimeout(180_000);
   await open(page, 'seed=21&speed=0&balance=1000');
   const seen = { none: 0, recover: 0, net: 0 };
   for (let i = 0; i < 40; i++) {
