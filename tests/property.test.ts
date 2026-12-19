@@ -94,6 +94,28 @@ describe('propiedades', () => {
     expect(s.snapshot().stats.rounds).toBe(0);
   });
 
+  it('recargas: saldo = inicial + recargas − Σ costes + Σ premios', () => {
+    const s = new GameSession(GAME, new Xoshiro128ss(4));
+    expect(s.balance).toBe(10_000);
+    let staked = 0;
+    let won = 0;
+    for (let i = 0; i < 30; i++) {
+      const req = { bet: 1000, mode: 'spin' as const, boost: false };
+      if (!s.canAfford(req)) s.topUp();
+      const r = s.play(req);
+      staked += r.stake;
+      won += r.totalWin;
+    }
+    const snap = s.snapshot();
+    expect(snap.topUps % GAME_CONFIG.bet.topUpAmount).toBe(0);
+    expect(s.balance).toBe(10_000 + snap.topUps - staked + won);
+    expect(() => {
+      s.topUp(0);
+    }).toThrow(RangeError);
+    s.reset();
+    expect(s.snapshot().topUps).toBe(0);
+  });
+
   it('reinicio de créditos vuelve al saldo inicial y borra estadísticas', () => {
     const s = new GameSession(GAME, new Xoshiro128ss(1));
     for (let i = 0; i < 20; i++) s.play({ bet: 1000, mode: 'spin', boost: false });

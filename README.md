@@ -109,7 +109,7 @@ máximo 10 000x alcanzado. Detalle en `docs/CALIBRATION.md`.
 
 ## Parámetros de URL (pruebas)
 
-`?seed=N` (RNG con semilla), `?balance=C` (saldo inicial), `?speed=0` (sin esperas), `?motion=reduce`.
+`?seed=N` (RNG con semilla), `?balance=C` (saldo inicial en créditos; por defecto 10). Recarga de 10 créditos: clic en el título "Nebula Rift", `?speed=0` (sin esperas), `?motion=reduce`.
 
 ## Aviso
 

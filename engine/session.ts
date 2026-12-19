@@ -1,6 +1,6 @@
 /**
  * Sesión de juego con créditos ficticios: saldo, cobro, abono y estadísticas.
- * Invariante: saldo = inicial − Σ costes + Σ premios (desde el último reinicio).
+ * Invariante: saldo = inicial + Σ recargas − Σ costes + Σ premios (desde el último reinicio).
  */
 import type { CompiledGame } from './compile.ts';
 import type { Rng } from './rng.ts';
@@ -30,6 +30,7 @@ export interface SessionStats {
 export interface SessionSnapshot {
   readonly balance: number;
   readonly initialBalance: number;
+  readonly topUps: number;
   readonly stats: Readonly<SessionStats>;
 }
 
@@ -45,6 +46,7 @@ const emptyStats = (): SessionStats => ({
 
 export class GameSession {
   private balanceMc: number;
+  private topUpsMc = 0;
   private statsData: SessionStats = emptyStats();
 
   constructor(
@@ -79,9 +81,18 @@ export class GameSession {
     return result;
   }
 
+  /** Añade créditos ficticios (sin coste). */
+  topUp(amount: number = this.game.cfg.bet.topUpAmount): void {
+    if (!Number.isInteger(amount) || amount <= 0)
+      throw new RangeError(`Recarga inválida: ${amount}`);
+    this.balanceMc += amount;
+    this.topUpsMc += amount;
+  }
+
   /** Reinicia el saldo ficticio al valor inicial y borra estadísticas. */
   reset(): void {
     this.balanceMc = this.initialBalance;
+    this.topUpsMc = 0;
     this.statsData = emptyStats();
   }
 
@@ -89,6 +100,7 @@ export class GameSession {
     return {
       balance: this.balanceMc,
       initialBalance: this.initialBalance,
+      topUps: this.topUpsMc,
       stats: { ...this.statsData },
     };
   }

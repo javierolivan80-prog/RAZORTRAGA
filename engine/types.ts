@@ -82,6 +82,8 @@ export interface GameConfig {
     /** Coste de la apuesta Boost en % de la apuesta (120 = ×1,2). */
     readonly boostCostPercent: number;
     readonly startingBalance: number;
+    /** Recarga de créditos ficticios (botón discreto del título), en mc. */
+    readonly topUpAmount: number;
   };
   /** Coste de compra de bonus en múltiplos de la apuesta. */
   readonly buyCost: Readonly<Record<BonusKind, number>>;

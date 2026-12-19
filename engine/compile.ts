@@ -147,6 +147,9 @@ export function validateConfig(cfg: GameConfig): void {
     err('nivel por defecto');
   if (!Number.isInteger(cfg.bet.boostCostPercent) || cfg.bet.boostCostPercent < 100) err('boost');
   if (cfg.maxWinX <= 0) err('maxWinX');
+  if (!Number.isInteger(cfg.bet.startingBalance) || cfg.bet.startingBalance < 0)
+    err('saldo inicial');
+  if (!Number.isInteger(cfg.bet.topUpAmount) || cfg.bet.topUpAmount <= 0) err('recarga');
 }
 
 export function compileGame(cfg: GameConfig): CompiledGame {

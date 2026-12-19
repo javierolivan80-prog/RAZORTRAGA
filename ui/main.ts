@@ -111,10 +111,12 @@ function renderControls(): void {
 }
 
 function renderSessionStats(): void {
-  const s = session.snapshot().stats;
+  const snap = session.snapshot();
+  const s = snap.stats;
   const rtp = s.totalStaked > 0 ? (s.totalWon / s.totalStaked) * 100 : 0;
   const rows: [string, string][] = [
     ['Rondas', String(s.rounds)],
+    ['Recargas ficticias', formatCredits(snap.topUps)],
     ['Apostado', formatCredits(s.totalStaked)],
     ['Ganado', formatCredits(s.totalWon)],
     ['Resultado neto', formatCredits(s.totalWon - s.totalStaked)],
@@ -475,6 +477,13 @@ function bind(): void {
     renderSessionStats();
     renderControls();
     setMessage('Créditos ficticios reiniciados.');
+  });
+  $('btn-topup').addEventListener('click', () => {
+    session.topUp();
+    displayedBalance = busy ? displayedBalance + GAME_CONFIG.bet.topUpAmount : session.balance;
+    renderSessionStats();
+    renderControls();
+    setMessage(`Añadidos ${formatCredits(GAME_CONFIG.bet.topUpAmount)} créditos ficticios.`);
   });
   $('btn-mute').addEventListener('click', () => {
     audio.muted = !audio.muted;

@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 
 /** Controles que tienen al menos un test funcional en este archivo (auditoría de UI). */
 const COVERED_CONTROLS = [
+  'btn-topup',
   'btn-paytable',
   'btn-paytable-close',
   'btn-mute',
@@ -25,7 +26,7 @@ const COVERED_CONTROLS = [
 
 const credits = (s: string): number => Number(s.replace(/\./g, '').replace(',', '.'));
 
-async function open(page: Page, query = 'seed=42&speed=0'): Promise<string[]> {
+async function open(page: Page, query = 'seed=42&speed=0&balance=1000'): Promise<string[]> {
   const errors: string[] = [];
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
@@ -74,6 +75,33 @@ test('giro: cobra la apuesta, abona el premio del motor y registra el historial'
   }
   await expect(page.getByTestId('session-stats')).toContainText('Rondas5');
   await expect(page.getByTestId('grid-text')).toContainText('Rodillo 1');
+  expect(errors).toEqual([]);
+});
+
+test('saldo inicial de 10 créditos ficticios y recarga escondida en el título', async ({
+  page,
+}) => {
+  const errors = await open(page, 'seed=42&speed=0');
+  await expect(page.getByTestId('balance')).toHaveText('10,00');
+  await page.getByTestId('btn-topup').click();
+  await expect(page.getByTestId('balance')).toHaveText('20,00');
+  await expect(page.getByTestId('message')).toContainText('Añadidos 10,00 créditos ficticios');
+  await expect(page.getByTestId('session-stats')).toContainText('Recargas ficticias10,00');
+  await page.getByTestId('btn-spin').click();
+  await waitIdle(page);
+  const cells = await page.locator('#history-body tr').first().locator('td').allTextContents();
+  expect(await balance(page)).toBeCloseTo(
+    20 - credits(cells[2] ?? '') + credits(cells[3] ?? ''),
+    2,
+  );
+  // Accesible por teclado
+  await page.getByTestId('btn-topup').focus();
+  const before = await balance(page);
+  await page.keyboard.press('Enter');
+  expect(await balance(page)).toBeCloseTo(before + 10, 2);
+  // El reinicio vuelve a 10
+  await page.getByTestId('btn-reset').click();
+  await expect(page.getByTestId('balance')).toHaveText('10,00');
   expect(errors).toEqual([]);
 });
 
@@ -134,7 +162,7 @@ test('autoplay: N giros, parar al ganar, límite de saldo y detener', async ({ p
 });
 
 test('autoplay: el botón detiene la serie', async ({ page }) => {
-  await open(page, 'seed=7&speed=0.3');
+  await open(page, 'seed=7&speed=0.3&balance=1000');
   await page.getByTestId('auto-spins').selectOption('100');
   await page.getByTestId('auto-bonus').uncheck();
   await page.getByTestId('btn-auto').click();
@@ -151,7 +179,7 @@ test('autoplay: el botón detiene la serie', async ({ page }) => {
 test('tabla de pagos accesible en reposo y durante un giro; se cierra con botón y Escape', async ({
   page,
 }) => {
-  await open(page, 'seed=3&speed=1');
+  await open(page, 'seed=3&speed=1&balance=1000');
   await page.getByTestId('btn-paytable').click();
   await expect(page.getByTestId('paytable')).toBeVisible();
   await expect(page.getByTestId('paytable')).toContainText('Planeta anillado');
@@ -268,7 +296,7 @@ test('panel de depuración muestra valores ASUMIDOS y el último resultado', asy
 
 test('movimiento reducido: el juego funciona sin animación de giro', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await open(page, 'seed=9&speed=1');
+  await open(page, 'seed=9&speed=1&balance=1000');
   await page.getByTestId('btn-spin').click();
   await waitIdle(page);
   await expect(page.locator('#history-body tr')).toHaveCount(1);
