@@ -75,6 +75,33 @@ const view = await ReelView.create(
 view.bus.on('reelStop', () => {
   audio.play('stop');
 });
+view.bus.on('revealCell', () => {
+  audio.play('flip');
+});
+view.bus.on('coinHop', (e) => {
+  audio.play('hop', e.index);
+});
+view.bus.on('wheelStart', () => {
+  audio.play('wheelWhoosh');
+});
+view.bus.on('wheelTick', () => {
+  audio.play('tick');
+});
+view.bus.on('wheelStop', (e) => {
+  audio.play(e.big ? 'jackpot' : 'win');
+});
+view.bus.on('stackAnticipate', () => {
+  audio.play('rumble');
+});
+view.bus.on('stackLand', () => {
+  audio.play('land');
+});
+view.bus.on('stackExtend', () => {
+  audio.play('bonus');
+});
+view.bus.on('multiplierUp', () => {
+  audio.play('multi');
+});
 const qualityParam = params.get('quality');
 const savedQuality = qualityParam ?? localStorage.getItem('nebula-quality') ?? 'auto';
 const NAMES = new Map(GAME_CONFIG.symbols.map((s) => [s.id, s.name]));
@@ -183,6 +210,9 @@ function describeGrid(stage: StageResult): string {
 }
 
 // ------------------------------------------------------------------ presentación
+/** ¿Se reproducen las secuencias animadas? (no en modo instantáneo ni con movimiento reducido) */
+const animated = (): boolean => speedFactor > 0 && !reducedMotion();
+
 async function animateStage(
   stage: StageResult,
   winSoFar: { cx: number },
@@ -203,22 +233,57 @@ async function animateStage(
   view.setGrid(shown);
   if (stage.reveal) {
     await wait(350);
-    view.flash();
-    audio.play('reveal');
-    view.setGrid(stage.grid);
+    if (animated()) {
+      const cells: [number, number][] = [];
+      for (const [r, col] of stage.mysteryMask.entries()) {
+        for (const [f, m] of col.entries()) if (m) cells.push([r, f]);
+      }
+      audio.play('reveal');
+      await view.seq.revealMystery(cells, stage.reveal, stage.grid);
+      view.flash();
+    } else {
+      view.flash();
+      audio.play('reveal');
+      view.setGrid(stage.grid);
+    }
     setMessage(`Las nebulosas revelan: ${NAMES.get(stage.reveal) ?? stage.reveal}`);
   }
   $('grid-text').textContent = describeGrid(stage);
   if (stage.instantWins.length) {
-    view.setLabels(
-      stage.instantWins.map((w) => ({
-        reel: w.reel,
-        row: w.row,
-        text: formatCredits((w.prizeCx * stage.multiplier * betMc) / 100),
-      })),
-    );
-    audio.play('win');
-    await wait(500);
+    const labelOf = (
+      w: (typeof stage.instantWins)[number],
+    ): { reel: number; row: number; text: string } => ({
+      reel: w.reel,
+      row: w.row,
+      text: formatCredits((w.prizeCx * stage.multiplier * betMc) / 100),
+    });
+    if (animated()) {
+      await view.seq.coinHops(stage.instantWins.map((w) => [w.reel, w.row] as [number, number]));
+      const values = [
+        ...new Set([
+          ...GAME_CONFIG.baseInstantPrizes.map((p) => p.value),
+          ...stage.instantWins.map((w) => w.prizeCx),
+        ]),
+      ].sort((x, y) => x - y);
+      const shownLabels: { reel: number; row: number; text: string }[] = [];
+      for (const [i, w] of stage.instantWins.entries()) {
+        await view.seq.prizeWheel({
+          reel: w.reel,
+          row: w.row,
+          prizeCx: w.prizeCx,
+          values,
+          multiplier: stage.multiplier,
+          quick: i > 0,
+        });
+        shownLabels.push(labelOf(w));
+        view.setLabels([...shownLabels]);
+      }
+      await wait(300);
+    } else {
+      view.setLabels(stage.instantWins.map(labelOf));
+      audio.play('win');
+      await wait(500);
+    }
   }
   const winCells: [number, number][] = [
     ...stage.lineWins.flatMap((l) => l.positions.map(([r, f]) => [r, f] as [number, number])),
@@ -232,7 +297,7 @@ async function animateStage(
     setMessage(
       `Línea ${lw.line + 1}: ${lw.count} × ${NAMES.get(lw.symbol) ?? lw.symbol} = ${formatCredits((lw.payCx * stage.multiplier * betMc) / 100)}`,
     );
-    await wait(280);
+    await wait(380);
   }
   if (stage.winCx > 0) {
     winSoFar.cx += stage.winCx;
@@ -257,25 +322,38 @@ async function present(r: RoundResult): Promise<void> {
     audio.play('bonus');
     setMessage(`¡${title}! Las nebulosas bajan una fila por tirada y el multiplicador sube.`);
     $('hud-bonus').textContent = b.kind;
-    await wait(950);
+    await wait(1400);
     view.setBanner(null);
+    view.setMultiplierBadge(b.startMultiplier);
     for (const s of b.spins) {
-      // Ritmo de bonus más ágil: tiradas ~1,7× más rápidas (respeta el avance rápido del jugador).
-      speedFactor = Math.min(speedFactor, baseSpeed * 0.6);
       view.setStacks(s.stacksBefore);
+      view.setMultiplierBadge(s.multiplier);
       $('hud-mult').textContent = `x${s.multiplier}`;
       $('hud-bonus').textContent = `${b.kind} · tirada ${s.index + 1}`;
       await animateStage(s, winSoFar, betMc);
       if (s.retriggers > 0) {
         setMessage(`¡${s.retriggers} baliza(s)! Las nebulosas se alargan.`);
         audio.play('bonus');
-        await wait(350);
+        await wait(500);
       }
-      view.setStacks(s.stacksAfter);
-      audio.play('nudge');
-      await wait(140);
+      const next = b.spins[s.index + 1];
+      if (animated()) {
+        await view.seq.descendStacks(s.stacksBefore, s.stacksAfter, {
+          symbol: s.reveal ?? 'nebula',
+          uncover: (r, f) => s.reelGrid[r]?.[f],
+        });
+        if (next) await view.seq.punchMultiplier(next.multiplier);
+        await wait(350);
+      } else {
+        view.setStacks(s.stacksAfter);
+        audio.play('nudge');
+        await wait(250);
+      }
     }
     view.setStacks([]);
+    view.setMultiplierBadge(null);
+    const lastSpin = b.spins.at(-1);
+    if (lastSpin) view.setGrid(lastSpin.grid);
   }
   const tier = celebrationTier(r.totalWin, r.stake, r.capped);
   await celebrate(r, tier);

@@ -8,6 +8,15 @@ export type PresentationEvent =
   | { type: 'reelAccelerated'; reel: number }
   | { type: 'reelStop'; reel: number; symbols: readonly string[] }
   | { type: 'allReelsStopped' }
+  | { type: 'revealCell'; index: number; total: number }
+  | { type: 'coinHop'; index: number; total: number }
+  | { type: 'wheelStart'; values: number }
+  | { type: 'wheelTick' }
+  | { type: 'wheelStop'; prizeCx: number; big: boolean }
+  | { type: 'stackAnticipate' }
+  | { type: 'stackLand'; reels: number }
+  | { type: 'stackExtend'; rows: number }
+  | { type: 'multiplierUp'; value: number }
   | { type: 'celebrate'; tier: 'win' | 'nice' | 'big' | 'mega' | 'max' };
 
 type Listener<E extends PresentationEvent> = (e: E) => void;

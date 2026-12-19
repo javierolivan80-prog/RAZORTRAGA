@@ -354,6 +354,22 @@ test('movimiento reducido: el juego funciona sin animación de giro', async ({ p
   await expect(page.locator('#history-body tr')).toHaveCount(1);
 });
 
+test('Free Spins con todas las secuencias animadas (revelado, monedas, ruletas, caída de pilas) sin errores', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const errors = await open(page, 'seed=7&speed=0.12&balance=1000');
+  const before = await balance(page);
+  await page.getByTestId('buy-fs').click();
+  await waitIdle(page);
+  const cells = await page.locator('#history-body tr').first().locator('td').allTextContents();
+  const stake = credits(cells[2] ?? '');
+  const win = credits(cells[3] ?? '');
+  expect(stake).toBe(100);
+  expect(await balance(page)).toBeCloseTo(before - stake + win, 2);
+  expect(errors).toEqual([]);
+});
+
 test('calidad gráfica: se puede cambiar, se recuerda y el juego sigue girando', async ({
   page,
 }) => {

@@ -45,6 +45,23 @@ view.bus.on('reelAccelerated', (e) => {
   log.push(`accel:${e.reel}`);
 });
 
+const events: string[] = [];
+for (const t of [
+  'revealCell',
+  'coinHop',
+  'wheelStart',
+  'wheelTick',
+  'wheelStop',
+  'stackAnticipate',
+  'stackLand',
+  'stackExtend',
+  'multiplierUp',
+] as const) {
+  view.bus.on(t, () => {
+    events.push(t);
+  });
+}
+
 let lastPlans: ReelPlan[] = [];
 
 async function playSpin(name: string, plans = randomPlans()): Promise<void> {
@@ -59,11 +76,26 @@ async function playSpin(name: string, plans = randomPlans()): Promise<void> {
 interface Entry {
   id: string;
   label: string;
-  group: 'group-reels' | 'group-fx';
+  group: 'group-reels' | 'group-fx' | 'group-seq';
   run: () => Promise<void> | void;
 }
 
 const C = 500;
+let multiplier = 2;
+const WHEEL_VALUES = [100, 200, 300, 500, 1000, 2000, 5000, 10000, 25000];
+
+async function wheel(big: boolean): Promise<void> {
+  const prizeCx = big ? 10000 : (WHEEL_VALUES[Math.floor(Math.random() * 6)] ?? 100);
+  await view.seq.prizeWheel({
+    reel: 2,
+    row: 2,
+    prizeCx,
+    values: WHEEL_VALUES,
+    multiplier: big ? 4 : 1,
+  });
+  runs++;
+  setStatus('seq-wheel: terminado');
+}
 const entries: Entry[] = [
   {
     id: 'reel-spin',
@@ -91,6 +123,117 @@ const entries: Entry[] = [
       await new Promise((r) => setTimeout(r, 700));
       view.skipSpin();
       await p;
+    },
+  },
+  {
+    id: 'seq-reveal',
+    label: 'Revelado de nebulosas (voltea una a una)',
+    group: 'group-seq',
+    run: async () => {
+      const cells: [number, number][] = [
+        [0, 1],
+        [1, 2],
+        [2, 0],
+        [3, 3],
+        [4, 4],
+      ];
+      for (const [r, f] of cells) {
+        const col = view.grid[r];
+        if (col) col[f] = 'nebula';
+      }
+      const final = view.grid.map((c) => [...c]);
+      const symbol = ['star', 'planet', 'rocket', 'comet'][Math.floor(Math.random() * 4)] ?? 'star';
+      for (const [r, f] of cells) {
+        const col = final[r];
+        if (col) col[f] = symbol;
+      }
+      view.setGrid(view.grid);
+      await view.seq.revealMystery(cells, symbol, final);
+      runs++;
+      setStatus('seq-reveal: terminado');
+    },
+  },
+  {
+    id: 'seq-coinhops',
+    label: 'Monedas que saltan (1, 2, 3…)',
+    group: 'group-seq',
+    run: async () => {
+      const cells: [number, number][] = [
+        [0, 0],
+        [1, 2],
+        [2, 4],
+        [3, 1],
+        [4, 3],
+      ];
+      for (const [r, f] of cells) {
+        const col = view.grid[r];
+        if (col) col[f] = 'comet';
+      }
+      view.setGrid(view.grid);
+      await view.seq.coinHops(cells);
+      runs++;
+      setStatus('seq-coinhops: terminado');
+    },
+  },
+  {
+    id: 'seq-wheel',
+    label: 'Ruleta de premio (aleatoria)',
+    group: 'group-seq',
+    run: async () => wheel(false),
+  },
+  {
+    id: 'seq-wheel-big',
+    label: 'Ruleta de premio grande (x100 · mult ×4)',
+    group: 'group-seq',
+    run: async () => wheel(true),
+  },
+  {
+    id: 'seq-descend',
+    label: 'Caída de pilas (Free Spins)',
+    group: 'group-seq',
+    run: async () => {
+      const before = [
+        { reel: 1, top: 0, bottom: 4 },
+        { reel: 3, top: 0, bottom: 4 },
+      ];
+      const after = [
+        { reel: 1, top: 1, bottom: 5 },
+        { reel: 3, top: 1, bottom: 5 },
+      ];
+      view.setStacks(before);
+      await view.seq.descendStacks(before, after, {
+        symbol: 'star',
+        uncover: (r, f) => ['moon', 'gear', 'shard', 'capsule'][(r + f) % 4],
+      });
+      view.setStacks([]);
+      runs++;
+      setStatus('seq-descend: terminado');
+    },
+  },
+  {
+    id: 'seq-extend',
+    label: 'Pilas que se alargan (baliza)',
+    group: 'group-seq',
+    run: async () => {
+      const before = [{ reel: 1, top: 1, bottom: 5 }];
+      const after = [{ reel: 1, top: 2, bottom: 8 }];
+      view.setStacks(before);
+      await view.seq.descendStacks(before, after, { symbol: 'nebula', uncover: () => 'dust' });
+      view.setStacks([]);
+      runs++;
+      setStatus('seq-extend: terminado');
+    },
+  },
+  {
+    id: 'seq-multiplier',
+    label: 'Sube el multiplicador',
+    group: 'group-seq',
+    run: async () => {
+      multiplier += 2;
+      view.setMultiplierBadge(multiplier - 2);
+      await view.seq.punchMultiplier(multiplier);
+      runs++;
+      setStatus('seq-multiplier: terminado');
     },
   },
   {
@@ -218,6 +361,7 @@ Object.assign(globalThis, {
     visible: () => view.visibleSymbols(),
     plans: () => lastPlans.map((p) => p.final),
     log: () => [...log],
+    events: () => [...events],
     fxActive: () => view.fx.activeCount,
     animActive: () => view.anim.activeCount,
     reels: REELS,

@@ -22,11 +22,10 @@ import { FxSystem } from './fx/fx.ts';
 import { createFxTextures, type FxTextures } from './fx/textures.ts';
 import { SYMBOL_COLORS, drawSymbol } from './symbols.ts';
 
-export const REELS = 5;
-export const ROWS = 5;
-export const WORLD = 1000;
-const CELL = WORLD / REELS;
-const TEX_PX = 256;
+import { CELL, REELS, ROWS, TEX_PX, WORLD } from './anim/layout.ts';
+import { Sequences } from './sequences.ts';
+
+export { REELS, ROWS, WORLD };
 const POOL = ROWS + 3;
 
 const hex = (css: string | undefined): number => Number.parseInt((css ?? '#ffffff').slice(1), 16);
@@ -77,7 +76,14 @@ export class ReelView {
   private readonly cols: Column[] = [];
   private readonly textures = new Map<string, Texture>();
   private readonly fxTex: FxTextures;
-  private readonly stackLayer = new Container();
+  readonly stackLayer = new Container();
+  /** Capa para secuencias (ruletas, volteos…): sobre los rodillos, bajo las partículas. */
+  readonly effectLayer = new Container();
+  readonly seq: Sequences;
+  private readonly stackBack = new Graphics();
+  private stackTiles: { sprite: Sprite; reel: number; row: number }[] = [];
+  private readonly badge = new Container();
+  private readonly badgeText: Text;
   private readonly overlay = new Graphics();
   private readonly hud = new Container();
   private readonly meterBar = new Graphics();
@@ -108,6 +114,7 @@ export class ReelView {
     private readonly cfg: AnimConfig,
   ) {
     this.fxTex = createFxTextures();
+    this.seq = new Sequences(this);
     this.fx = new FxSystem(this.fxTex, this.anim, () => this.cfg.quality[this.quality], {
       w: WORLD,
       h: WORLD,
@@ -127,6 +134,8 @@ export class ReelView {
       style: { ...style, fontSize: 44, fill: 0xffffff, stroke: { color: 0x000000, width: 6 } },
     });
     this.bannerSub.anchor.set(0.5);
+    this.badgeText = new Text({ text: '', style: { ...style, fontSize: 52 } });
+    this.badgeText.anchor.set(0.5);
   }
 
   static async create(
@@ -197,7 +206,24 @@ export class ReelView {
     const vignette = new Sprite(this.fxTex.vignette);
     vignette.width = WORLD;
     vignette.height = WORLD;
-    world.addChild(this.stackLayer, vignette, this.overlay, this.fx.layer, this.hud);
+    const stackMask = new Graphics().rect(0, 0, WORLD, WORLD).fill(0xffffff);
+    this.stackLayer.mask = stackMask;
+    this.stackLayer.addChild(this.stackBack);
+    world.addChild(
+      this.stackLayer,
+      stackMask,
+      vignette,
+      this.overlay,
+      this.effectLayer,
+      this.fx.layer,
+      this.hud,
+    );
+    const disc = new Graphics().circle(0, 0, 62).fill({ color: 0x2a0f55, alpha: 0.92 });
+    disc.circle(0, 0, 62).stroke({ width: 6, color: 0xe056fd });
+    this.badge.addChild(disc, this.badgeText);
+    this.badge.position.set(WORLD - 90, 60);
+    this.badge.visible = false;
+    this.hud.addChild(this.badge);
     this.hud.addChild(
       this.meterBar,
       this.meterText,
@@ -411,7 +437,7 @@ export class ReelView {
         if (rt) id = symbolAt(j, rt.old, rt.plan.strip, rt.plan.stop, rt.motion.travel);
         else id = j >= 0 && j < ROWS ? this.grid[r]?.[j] : undefined;
         const y = (j - p + 0.5) * CELL;
-        if (id === undefined || y < -CELL || y > WORLD + CELL) {
+        if (id === undefined || id === '' || y < -CELL || y > WORLD + CELL) {
           s.visible = false;
           continue;
         }
@@ -454,9 +480,68 @@ export class ReelView {
     this.renderAll();
   }
 
-  setStacks(stacks: readonly MysteryStack[]): void {
+  setStacks(stacks: readonly MysteryStack[], symbol = 'nebula'): void {
     this.stacks = [...stacks];
+    for (const t of this.stackTiles) {
+      this.stackLayer.removeChild(t.sprite);
+      t.sprite.destroy();
+    }
+    this.stackTiles = [];
+    // Fondo opaco bajo las pilas: los símbolos que giran por debajo no se transparentan.
+    this.stackBack.clear();
+    for (const st of stacks) {
+      const top = Math.max(0, st.top);
+      const bottom = Math.min(ROWS - 1, st.bottom);
+      if (bottom >= top) {
+        this.stackBack
+          .rect(st.reel * CELL, top * CELL, CELL, (bottom - top + 1) * CELL)
+          .fill(st.reel % 2 ? 0x121a3a : 0x0f1631);
+      }
+    }
+    for (const st of stacks) {
+      for (let row = st.top; row <= st.bottom; row++) this.addStackTile(st.reel, row, symbol);
+    }
     this.overlayDirty = true;
+  }
+
+  /** Quita el fondo opaco de las pilas (durante la caída, mientras no hay giro). */
+  clearStackBack(): void {
+    this.stackBack.clear();
+  }
+
+  /** Crea una loseta de pila (también fuera de la rejilla; la máscara la recorta). */
+  addStackTile(reel: number, row: number, symbol = 'nebula'): Sprite {
+    const sprite = this.symbolSprite(symbol);
+    sprite.position.set(reel * CELL + CELL / 2, (row + 0.5) * CELL);
+    this.stackLayer.addChild(sprite);
+    this.stackTiles.push({ sprite, reel, row });
+    return sprite;
+  }
+
+  get tiles(): readonly { sprite: Sprite; reel: number; row: number }[] {
+    return this.stackTiles;
+  }
+
+  symbolTexture(id: string): Texture {
+    return this.tex(id);
+  }
+
+  /** Sprite centrado de un símbolo, del tamaño de una celda. */
+  symbolSprite(id: string): Sprite {
+    const s = new Sprite(this.tex(id));
+    s.anchor.set(0.5);
+    s.scale.set(CELL / TEX_PX);
+    return s;
+  }
+
+  /** Marca de multiplicador del bonus (círculo con "x4"). `null` lo oculta. */
+  setMultiplierBadge(value: number | null): void {
+    this.badge.visible = value !== null;
+    if (value !== null) this.badgeText.text = `x${value}`;
+  }
+
+  get multiplierBadge(): { node: Container; text: Text } {
+    return { node: this.badge, text: this.badgeText };
   }
 
   clearDecorations(): void {

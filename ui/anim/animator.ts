@@ -12,7 +12,7 @@ import { linear, type Ease } from './easing.ts';
 
 export interface TweenOptions<T extends object> {
   target: T;
-  to: { [K in keyof T]?: number };
+  to: { [K in keyof T as T[K] extends number ? K : never]?: number };
   /** Segundos de animación (antes de aplicar timeScale). */
   duration: number;
   delay?: number;
@@ -128,7 +128,7 @@ export class Animator {
       apply: (p) => {
         for (const k of keys) {
           const a = from[k] ?? 0;
-          const b = o.to[k] ?? a;
+          const b = (o.to as unknown as Partial<Record<keyof T, number>>)[k] ?? a;
           (o.target as Record<keyof T, number>)[k] = a + (b - a) * p;
         }
       },

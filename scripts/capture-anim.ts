@@ -9,7 +9,6 @@ interface Hook {
   freeze(): void;
   advance(dt: number): void;
 }
-const hook = (): Hook => (globalThis as unknown as { __gallery: Hook }).__gallery;
 import { mkdirSync } from 'node:fs';
 
 const out = 'docs/anim';
@@ -23,12 +22,12 @@ const browser = await chromium.launch();
   await page.goto(`${base}/gallery.html`);
   await page.getByTestId('gallery-status').waitFor();
   await page.evaluate(() => {
-    hook().freeze();
+    (globalThis as unknown as { __gallery: Hook }).__gallery.freeze();
   });
   const canvas = page.getByTestId('gallery-canvas');
   const step = (dt: number): Promise<void> =>
     page.evaluate((d) => {
-      hook().advance(d);
+      (globalThis as unknown as { __gallery: Hook }).__gallery.advance(d);
     }, dt);
 
   async function seq(name: string, buttonId: string, frames: number, dt: number): Promise<void> {
@@ -44,6 +43,15 @@ const browser = await chromium.launch();
   for (let k = 0; k < 120; k++) await step(1 / 60);
   await seq('fx-celebrate', 'g-fx-coinrain', 8, 0.25);
   for (let k = 0; k < 400; k++) await step(1 / 60);
+  for (let k = 0; k < 200; k++) await step(1 / 60);
+  await seq('seq-reveal', 'g-seq-reveal', 8, 0.13);
+  for (let k = 0; k < 120; k++) await step(1 / 60);
+  await seq('seq-coinhops', 'g-seq-coinhops', 8, 0.2);
+  for (let k = 0; k < 120; k++) await step(1 / 60);
+  await seq('seq-wheel', 'g-seq-wheel-big', 15, 0.5);
+  for (let k = 0; k < 200; k++) await step(1 / 60);
+  await seq('seq-descend', 'g-seq-descend', 15, 0.2);
+  for (let k = 0; k < 200; k++) await step(1 / 60);
   await seq('fx-shockwave', 'g-fx-shockwave', 4, 0.15);
   await seq('fx-lightburst', 'g-fx-lightburst', 4, 0.2);
   await page.close();
@@ -58,9 +66,13 @@ const browser = await chromium.launch();
   const page = await ctx.newPage();
   await page.goto(`${base}/gallery.html`);
   await page.getByTestId('gallery-status').waitFor();
-  for (const id of ['g-reel-spin', 'g-fx-coinrain']) {
+  for (const [id, ms] of [
+    ['g-reel-spin', 5000],
+    ['g-seq-wheel-big', 9000],
+    ['g-seq-descend', 4500],
+  ] as const) {
     await page.getByTestId(id).click();
-    await page.waitForTimeout(id === 'g-reel-spin' ? 5000 : 3500);
+    await page.waitForTimeout(ms);
   }
   const video = page.video();
   await ctx.close();

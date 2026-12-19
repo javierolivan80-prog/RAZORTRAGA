@@ -10,7 +10,13 @@ export type Sfx =
   | 'error'
   | 'click'
   | 'tick'
-  | 'jackpot';
+  | 'jackpot'
+  | 'flip'
+  | 'hop'
+  | 'land'
+  | 'rumble'
+  | 'multi'
+  | 'wheelWhoosh';
 
 export class SynthAudio {
   private ctx: AudioContext | null = null;
@@ -79,7 +85,7 @@ export class SynthAudio {
     src.start(t0);
   }
 
-  play(sfx: Sfx): void {
+  play(sfx: Sfx, n = 0): void {
     if (!this.ensure()) return;
     switch (sfx) {
       case 'spin':
@@ -125,6 +131,36 @@ export class SynthAudio {
           this.tone(f / 2, i * 0.09, 0.7, 'sine', 0.22);
         });
         this.noise(0.1, 1.2, 4000, 0.12);
+        break;
+      case 'flip':
+        this.tone(480, 0, 0.2, 'sine', 0.3, 1500);
+        this.noise(0, 0.12, 4000, 0.08);
+        break;
+      case 'hop': {
+        // Cada moneda sube de tono (1, 2, 3, 4…): sensación de cuenta ascendente.
+        const f = 520 * Math.pow(1.1225, Math.min(n, 14));
+        this.tone(f, 0, 0.16, 'triangle', 0.32, f * 1.5);
+        this.tone(f * 2, 0.04, 0.2, 'sine', 0.12);
+        break;
+      }
+      case 'land':
+        this.tone(95, 0, 0.4, 'sine', 0.7, 38);
+        this.noise(0, 0.3, 220, 0.35);
+        this.tone(60, 0.02, 0.35, 'sawtooth', 0.12, 35);
+        break;
+      case 'rumble':
+        this.noise(0, 0.8, 140, 0.3);
+        this.tone(55, 0, 0.8, 'sawtooth', 0.12, 85);
+        break;
+      case 'multi':
+        [523, 659, 784, 1047, 1319].forEach((f, i) => {
+          this.tone(f, i * 0.06, 0.45, 'triangle', 0.22);
+        });
+        this.noise(0.1, 0.5, 5000, 0.07);
+        break;
+      case 'wheelWhoosh':
+        this.tone(200, 0, 0.5, 'sawtooth', 0.08, 900);
+        this.noise(0, 0.5, 1500, 0.12);
         break;
       case 'error':
         this.tone(200, 0, 0.18, 'square', 0.2);

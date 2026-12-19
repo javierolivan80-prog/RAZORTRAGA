@@ -8,6 +8,7 @@ interface GalleryHook {
   animActive(): number;
   freeze(): void;
   advance(dt: number): void;
+  events(): string[];
 }
 declare global {
   interface Window {
@@ -195,7 +196,9 @@ test.describe('galería: efectos', () => {
   test('todos los botones de la galería están conectados a una animación real (auditoría)', async ({
     page,
   }) => {
+    test.setTimeout(400_000);
     await open(page);
+    await page.getByTestId('g-speed').selectOption('2');
     const ids = await page
       .locator('button[data-testid^="g-"]')
       .evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
@@ -203,7 +206,74 @@ test.describe('galería: efectos', () => {
     for (const id of ids) {
       const before = await runs(page);
       await page.getByTestId(id ?? '').click();
-      await expect.poll(() => runs(page), { timeout: 15_000 }).toBe(before + 1);
+      await expect.poll(() => runs(page), { timeout: 40_000 }).toBe(before + 1);
     }
+  });
+});
+
+test.describe('galería: secuencias dramáticas', () => {
+  const seqButtons = [
+    'g-seq-reveal',
+    'g-seq-coinhops',
+    'g-seq-wheel',
+    'g-seq-wheel-big',
+    'g-seq-descend',
+    'g-seq-extend',
+    'g-seq-multiplier',
+  ];
+
+  test('cada secuencia termina, se puede repetir y no deja objetos vivos ni errores', async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    const errors = await open(page);
+    await page.getByTestId('g-speed').selectOption('2');
+    for (const id of seqButtons) {
+      for (let i = 0; i < 2; i++) {
+        const before = await runs(page);
+        await page.getByTestId(id).click();
+        await expect.poll(() => runs(page), { timeout: 40_000 }).toBe(before + 1);
+      }
+    }
+    await expect
+      .poll(
+        () => page.evaluate(() => window.__gallery.fxActive() + window.__gallery.animActive()),
+        {
+          timeout: 10_000,
+        },
+      )
+      .toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('el revelado deja el símbolo correcto en las celdas y la ruleta emite ticks y parada', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const errors = await open(page);
+    await page.getByTestId('g-speed').selectOption('2');
+    await page.getByTestId('g-seq-reveal').click();
+    await expect(page.getByTestId('gallery-status')).toContainText('seq-reveal: terminado', {
+      timeout: 30_000,
+    });
+    const vis = await page.evaluate(() => window.__gallery.visible());
+    const cells: [number, number][] = [
+      [0, 1],
+      [1, 2],
+      [2, 0],
+      [3, 3],
+      [4, 4],
+    ];
+    const symbols = new Set(cells.map(([r, f]) => vis[r]?.[f]));
+    expect(symbols.size).toBe(1);
+    expect(['star', 'planet', 'rocket', 'comet']).toContain([...symbols][0]);
+    await page.getByTestId('g-seq-wheel').click();
+    await expect(page.getByTestId('gallery-status')).toContainText('seq-wheel: terminado', {
+      timeout: 40_000,
+    });
+    const ev = await page.evaluate(() => window.__gallery.events());
+    expect(ev.filter((e) => e === 'wheelTick').length).toBeGreaterThan(5);
+    expect(ev.filter((e) => e === 'wheelStop')).toHaveLength(1);
+    expect(errors).toEqual([]);
   });
 });
