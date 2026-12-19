@@ -97,7 +97,7 @@ Convención adoptada: los valores se expresan en **múltiplos de la apuesta tota
 
 ## 5. Decisiones de arquitectura (Fase 1)
 
-- **Render:** PixiJS (WebGL, con _fallback_ Canvas). Motivo: 25 celdas animadas + partículas a 60 fps en móvil.
+- **Render:** Canvas 2D (decisión final, Fase 3). Motivo: 25 celdas vectoriales a 60 fps medidos en escritorio y móvil, sin dependencias, bundle de 18 kB gzip.
 - **Audio:** Web Audio API, todo sintetizado (osciladores + envolventes + ruido filtrado).
 - **RNG:** `crypto.getRandomValues` en juego; `xoshiro128**` con semilla en tests/simulaciones.
 - **Compra de bonus:** con créditos ficticios. Se implementa solo si lo apruebas (P3).
