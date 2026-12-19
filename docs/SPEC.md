@@ -1,0 +1,107 @@
+# SPEC — Simulador de tragaperras (créditos ficticios)
+
+> **Estado:** Fase 1 (investigación). Pendiente de revisión del usuario.
+> **Referencia de estructura:** *Razor Extreme* (Push Gaming). El nombre del juego de referencia aparece **solo** en este documento como referencia; el producto tendrá nombre, arte, sonido y textos 100 % originales.
+> **Fecha de la investigación:** 2026-12-19.
+
+---
+
+## 0. Método y limitaciones (léase primero)
+
+1. **Acceso web parcial.** Desde este entorno funciona el **buscador web**, pero la **descarga directa de páginas está bloqueada** por la política de red (todas las URLs de reseñas fallan con `ENOTFOUND`). Por tanto **no he leído ninguna página completa**: la evidencia procede de los extractos y resúmenes que devuelve el buscador sobre esas páginas.
+2. **Criterio de "CONFIRMADO".** Un dato se marca CONFIRMADO solo si **dos o más fuentes independientes** coinciden en los extractos del buscador y ninguna fuente fiable lo contradice. Aun así, dado el punto 1, **recomiendo que verifiques los CONFIRMADOS en la demo oficial o en el panel de información del juego** antes de darlos por cerrados. Si puedes, pásame un archivo (`docs/sources/*.md` o captura del panel de reglas) y lo incorporo.
+3. **Ruido de juegos hermanos.** Push Gaming tiene *Razor Shark*, *Razor Returns*, *Razor Ways*, *Razor Nudge*… Varias búsquedas devolvieron datos de esos juegos. **No he trasladado ningún dato de un juego hermano a este SPEC** salvo para marcarlo explícitamente como "no aplicable / no verificado".
+4. **Fuentes descartadas** por describir claramente otro juego o datos genéricos: `cooperhawksfootball.com` (tema hoverboard, 10 tiradas) y `mydeala.com` (5 000x, 96,4 %).
+5. **Nada se ha descompilado ni extraído** del cliente del juego.
+
+---
+
+## 1. CONFIRMADO (≥ 2 fuentes coincidentes)
+
+| # | Dato | Valor | Fuentes |
+|---|------|-------|---------|
+| C1 | Proveedor | Push Gaming | [casinos.com](https://www.casinos.com/slots/razor-extreme), [slotcatalog](https://slotcatalog.com/en/slots/razor-extreme), [bigwinboard](https://www.bigwinboard.com/razor-extreme-push-gaming-slot-review/) |
+| C2 | RTP por defecto | **96,27 %** | [casinos.com](https://www.casinos.com/slots/razor-extreme), [fruityslots](https://fruityslots.com/slots/reviews/razor-extreme/), [bigwinboard](https://www.bigwinboard.com/razor-extreme-push-gaming-slot-review/) |
+| C3 | Volatilidad | Muy alta ("very high", "ultra-volatile") | [casinos.com](https://www.casinos.com/slots/razor-extreme), [fruityslots](https://fruityslots.com/slots/reviews/razor-extreme/), [bigwinboard](https://www.bigwinboard.com/razor-extreme-push-gaming-slot-review/) |
+| C4 | Rejilla | **5 rodillos × 5 filas** | [casinos.com](https://www.casinos.com/slots/razor-extreme), [aboutslots](https://www.aboutslots.com/casino-slots/razor-extreme), [slotstruck](https://slotstruck.com/slots/razor-extreme) |
+| C5 | Premio máximo | **10 000x** la apuesta (mayoría; ver X2) | [slotcatalog](https://slotcatalog.com/en/slots/razor-extreme), [bigwinboard](https://www.bigwinboard.com/razor-extreme-push-gaming-slot-review/), [slotgods](https://slotgods.com/online-slots/razor-extreme) |
+| C6 | Símbolo comodín | Sustituye a todos los símbolos normales; 5 comodines en línea = **10x** la apuesta | [aboutslots](https://www.aboutslots.com/casino-slots/razor-extreme), [slotstruck](https://slotstruck.com/slots/razor-extreme) |
+| C7 | Símbolos misterio | Tras detenerse los rodillos, **todos** los símbolos misterio revelan **el mismo** resultado: símbolo de pago normal, comodín o símbolo "dorado" especial | [aboutslots](https://www.aboutslots.com/casino-slots/razor-extreme), [slotstruck](https://slotstruck.com/slots/razor-extreme) |
+| C8 | Disparo Free Spins | **3 scatters** en cualquier posición | [slotcatalog](https://slotcatalog.com/en/slots/razor-extreme), [slotstruck](https://slotstruck.com/slots/razor-extreme), [aboutslots](https://www.aboutslots.com/casino-slots/razor-extreme) |
+| C9 | Disparo Super Free Spins | **2 scatters + 1 super scatter** | [slotstruck](https://slotstruck.com/slots/razor-extreme), [bigwinboard](https://www.bigwinboard.com/razor-extreme-push-gaming-slot-review/) |
+| C10 | Free Spins: pilas de misterio | Los **rodillos 2 y 4** se llenan de símbolos misterio al empezar | [slotstruck](https://slotstruck.com/slots/razor-extreme), [bigwinboard](https://www.bigwinboard.com/razor-extreme-push-gaming-slot-review/) |
+| C11 | Free Spins: desplazamiento | Los símbolos misterio **bajan una posición** ("nudge") en cada tirada | [slotstruck](https://slotstruck.com/slots/razor-extreme), [aboutslots](https://www.aboutslots.com/casino-slots/razor-extreme) |
+| C12 | Free Spins: multiplicador | Multiplicador **persistente** que **aumenta en cada nudge** | [slotstruck](https://slotstruck.com/slots/razor-extreme), [aboutslots](https://www.aboutslots.com/casino-slots/razor-extreme), [bigwinboard](https://www.bigwinboard.com/razor-extreme-push-gaming-slot-review/) |
+| C13 | Super Free Spins | Misma mecánica que Free Spins, multiplicador inicial **x10** | [bonustiime](https://bonustiime.com/slots/all-slots/razor-extreme/), [slotstruck](https://slotstruck.com/slots/razor-extreme) |
+| C14 | Compra de bonus (en el original) | 100x → Free Spins; 250x → Super Free Spins | [bonustiime](https://bonustiime.com/slots/all-slots/razor-extreme/), [bigwinboard](https://www.bigwinboard.com/razor-extreme-push-gaming-slot-review/) |
+
+---
+
+## 2. CONTRADICTORIO / PARCIAL
+
+| # | Dato | Lo que dicen las fuentes | Decisión propuesta |
+|---|------|--------------------------|--------------------|
+| X1 | Nº de líneas | **50** ([casinos.com](https://www.casinos.com/slots/razor-extreme), [aboutslots](https://www.aboutslots.com/casino-slots/razor-extreme)) vs **40** ([fruityslots](https://fruityslots.com/slots/reviews/razor-extreme/), [bonustiime](https://bonustiime.com/slots/all-slots/razor-extreme/), [slotstruck](https://slotstruck.com/slots/razor-extreme)) | Usar **50** (requisito tuyo). Nº de líneas parametrizable en `config/` |
+| X2 | Premio máximo | 10 000x (mayoría) vs 100 000x ([crypto-online-casino](https://www.crypto-online-casino.com/slots/razor-extreme), fuente aislada) | Tope **10 000x**, parametrizable |
+| X3 | Multiplicador FS: inicio y paso | "empieza en x2 y sube +2 por nudge" (1 fuente, [slotstruck](https://slotstruck.com/slots/razor-extreme)); otras solo dicen "aumenta" | x2, +2 por nudge (ASUMIDO, A12) |
+| X4 | Fin de Free Spins | "continúan hasta que no quedan misterios en la rejilla" (1 fuente) | Adoptar: FS terminan cuando el último misterio sale por abajo (ASUMIDO, A13) |
+| X5 | Símbolo dorado / "Razor Reveal" | 1 fuente lo describe con "premios instantáneos, multiplicadores y coleccionistas" ([razorextreme.com](https://razorextreme.com/), sitio no oficial); el detalle conocido (1x–2 500x) pertenece a *Razor Shark*, **no** a este juego | Implementar símbolo dorado → premio instantáneo; **multiplicadores y coleccionistas: pendiente de tu decisión** (P5) |
+| X6 | Palabra "RAZOR" para el premio máximo | 1 fuente ([razorextreme.com](https://razorextreme.com/)), no corroborada | **No implementar** salvo que lo confirmes (P6) |
+| X7 | Apuesta "Boost" | +20 % de apuesta para aumentar la probabilidad de FS (1 fuente, [bigwinboard](https://www.bigwinboard.com/razor-extreme-push-gaming-slot-review/)) | Opcional, desactivado por defecto (P4) |
+| X8 | Símbolos bajos | Bota, brújula, botella de oxígeno, casco de buzo; 5 en línea = 1x (solo [aboutslots](https://www.aboutslots.com/casino-slots/razor-extreme)) | Solo se toma la **estructura** (4 símbolos bajos, 5-de-un-tipo ≈ 1x). Los iconos serán originales y de otra temática |
+| X9 | Juego base "lento"/"bloqueadores" | [slotcatalog](https://slotcatalog.com/en/slots/razor-extreme) menciona "heavy blocker symbols"; no se describe qué son | Interpretado como símbolos/posiciones sin pago que bajan la hit frequency (ASUMIDO, A9) |
+| X10 | Misterio en juego base | Se sabe que aparecen y revelan (C7); no está claro si también hacen nudge en el juego base | Sin nudge en base (ASUMIDO, A11) |
+| X11 | Fecha de lanzamiento | 12-jun-2026 vs 18-nov-2026 | Irrelevante para el simulador |
+
+---
+
+## 3. DESCONOCIDO (no público) → valor provisional `ASUMIDO`
+
+Ninguno de estos datos es público. **No los tengo y no finjo tenerlos.** Cada uno tendrá un valor provisional en `config/` con la etiqueta `ASUMIDO`, visible también en el panel de depuración de la UI. Los valores numéricos de pesos/tiras se calibrarán en la Fase 2 para acercar el RTP a 96,27 %.
+
+| # | Dato desconocido | Valor provisional propuesto (ASUMIDO) |
+|---|------------------|---------------------------------------|
+| A1 | Tiras de rodillos | Tiras originales generadas por pesos, una por rodillo, distintas para base / FS / Super FS |
+| A2 | Pesos de símbolos | A calibrar en Fase 2 (Monte Carlo) |
+| A3 | Forma de las 50 líneas | 50 patrones originales sobre 5×5 (5 horizontales, V, Λ, zigzags…), definidos en `config/paylines.ts` |
+| A4 | Tabla de pagos completa | Ver §4 (propuesta inicial, se recalibra) |
+| A5 | Nº de símbolos altos | 4 altos + 4 bajos (estructura análoga a X8) |
+| A6 | Rango de apuesta | 0,10 – 100 créditos; escalones 0,10/0,20/0,50/1/2/5/10/20/50/100; saldo inicial 1 000 |
+| A7 | Hit frequency objetivo | ~20–25 % (coherente con volatilidad muy alta y "base lenta") |
+| A8 | Premios del símbolo dorado | Distribución propia: 1x, 2x, 5x, 10x, 25x, 50x, 100x, 250x, 500x con pesos decrecientes; en FS se multiplican por el multiplicador vigente |
+| A9 | "Bloqueadores" | Símbolo en blanco/bloqueo sin pago en las tiras base |
+| A10 | Probabilidades del resultado del misterio | Tabla de pesos: símbolos normales / comodín / dorado (calibrable) |
+| A11 | Misterio en juego base | Pilas de misterio aleatorias en tiras base, sin nudge |
+| A12 | Multiplicador FS | Inicio x2, +2 por nudge; Super FS inicio x10, +2 por nudge (paso de SFS asumido) |
+| A13 | Fin de FS / retriggers | Termina cuando no quedan misterios; cada scatter en FS añade una nueva pila de misterio en un rodillo libre (retrigger ASUMIDO) |
+| A14 | Peso del super scatter | Calibrable; solo en tiras base |
+| A15 | Comportamiento del scatter | No paga por sí mismo, solo dispara (ASUMIDO) |
+| A16 | Pago por líneas solapadas | Se pagan **todas** las líneas ganadoras; en cada línea solo la combinación más alta, izquierda→derecha, mínimo 3 |
+| A17 | Tope de premio | 10 000x por giro + bonus completo (si se alcanza, el bonus termina) |
+
+## 4. Tabla de pagos provisional (ASUMIDO, múltiplos de la apuesta total, por línea)
+
+Convención adoptada: los valores se expresan en **múltiplos de la apuesta total** por cada línea ganadora (igual que en las reseñas: "5 comodines = 10x la apuesta"). Los pagos de varias líneas se suman.
+
+| Símbolo (rol) | 3 | 4 | 5 |
+|---------------|---|---|---|
+| Comodín | 1x | 3x | **10x** (C6) |
+| Alto 1 | 0,8x | 2,5x | 8x |
+| Alto 2 | 0,6x | 2x | 6x |
+| Alto 3 | 0,5x | 1,5x | 4x |
+| Alto 4 | 0,4x | 1x | 3x |
+| Bajo 1 | 0,2x | 0,5x | **1x** (X8) |
+| Bajo 2 | 0,2x | 0,5x | 1x |
+| Bajo 3 | 0,1x | 0,3x | 0,8x |
+| Bajo 4 | 0,1x | 0,3x | 0,8x |
+
+## 5. Decisiones de arquitectura (Fase 1)
+
+- **Render:** PixiJS (WebGL, con *fallback* Canvas). Motivo: 25 celdas animadas + partículas a 60 fps en móvil.
+- **Audio:** Web Audio API, todo sintetizado (osciladores + envolventes + ruido filtrado).
+- **RNG:** `crypto.getRandomValues` en juego; `xoshiro128**` con semilla en tests/simulaciones.
+- **Compra de bonus:** con créditos ficticios. Se implementa solo si lo apruebas (P3).
+
+## 6. Preguntas abiertas para el usuario (cierre de Fase 1)
+
+Ver el resumen en el chat; las respuestas se registrarán aquí.
