@@ -1,0 +1,32 @@
+Nebula Rift — simulación Monte Carlo
+  modo=buySFS  rondas=1.000.000  semilla=42  hilos=4  tiempo=24.7 s
+
+  RTP                 96.489 %   (IC95 96.154 % – 96.825 %, EE 0.171 %)
+    líneas base       0.000 %
+    cometas base      0.000 %
+    Free Spins        0.000 %
+    Super Free Spins  96.489 %
+  Hit frequency       97.06 %
+  Volatilidad (σ)     1.71 × coste por ronda
+  Free Spins          —   media 0.00x
+  Super Free Spins    1 de cada 1.0   media 241.22x
+  Tiradas por bonus   8.38
+  Máx. premio         10000.00x   (rondas en tope: 87)
+
+  Distribución de premios (x apuesta)
+    tramo                 rondas          prob.        aporte RTP
+    0                         29386      2.9386 %      0.000 %
+    [0x, 1x)                      0      0.0000 %      0.000 %
+    [1x, 2x)                   6690      0.6690 %      0.004 %
+    [2x, 5x)                  15295      1.5295 %      0.022 %
+    [5x, 10x)                 31124      3.1124 %      0.093 %
+    [10x, 20x)                60630      6.0630 %      0.362 %
+    [20x, 50x)               153609     15.3609 %      2.098 %
+    [50x, 100x)              164076     16.4076 %      4.754 %
+    [100x, 250x)             248361     24.8361 %     16.566 %
+    [250x, 500x)             175741     17.5741 %     24.715 %
+    [500x, 1000x)             80465      8.0465 %     21.862 %
+    [1000x, 2500x)            28629      2.8629 %     16.523 %
+    [2500x, 5000x)             5013      0.5013 %      6.813 %
+    [5000x, 10000x)             894      0.0894 %      2.330 %
+    ≥10000x                      87      0.0087 %      0.348 %

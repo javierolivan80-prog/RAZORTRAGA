@@ -1,0 +1,40 @@
+[
+ {
+  "stake": 10000,
+  "win": 1600,
+  "stops": null,
+  "reveal": null,
+  "lines": [],
+  "bonus": {
+   "kind": "FS",
+   "spins": [
+    "2|gear|0",
+    "4|gear|600",
+    "6|antenna|0",
+    "8|shard|0",
+    "10|capsule|1000"
+   ]
+  }
+ },
+ {
+  "stake": 25000,
+  "win": 3820,
+  "stops": null,
+  "reveal": null,
+  "lines": [],
+  "bonus": {
+   "kind": "SFS",
+   "spins": [
+    "10|rocket|0",
+    "12|planet|0",
+    "14|star|0",
+    "16|star|0",
+    "18|star|360",
+    "20|shard|0",
+    "22|star|0",
+    "24|capsule|2160",
+    "26|planet|1300"
+   ]
+  }
+ }
+]

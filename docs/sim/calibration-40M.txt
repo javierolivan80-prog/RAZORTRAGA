@@ -1,0 +1,7 @@
+Calibración (objetivo 96.270 %)
+  Base     RTP compuesto 96.260 %  [directo 96.440 % ± 0.353 %]
+           líneas 17.135 %  cometas 7.671 %  hit 25.501 %  FS 1/175  SFS 1/1493
+           aporte FS 55.328 %  aporte SFS 16.125 %
+  Boost    RTP compuesto 96.667 %  FS 1/132  SFS 1/1275
+  Compra FS   E=96.62x  RTP 96.619 % ± 0.109 %  tiradas 8.38  máx 10000x  σ 2.18
+  Compra SFS  E=240.78x  RTP 96.310 % ± 0.121 %  tiradas 8.38  máx 10000x  σ 1.70

@@ -1,0 +1,145 @@
+{
+ "request": {
+  "bet": 1000,
+  "mode": "spin",
+  "boost": false
+ },
+ "stake": 1000,
+ "base": {
+  "reelSet": "base",
+  "stops": [
+   114,
+   232,
+   104,
+   165,
+   60
+  ],
+  "reelGrid": [
+   [
+    "rocket",
+    "dust",
+    "capsule",
+    "antenna",
+    "rocket"
+   ],
+   [
+    "gear",
+    "antenna",
+    "antenna",
+    "antenna",
+    "antenna"
+   ],
+   [
+    "antenna",
+    "star",
+    "dust",
+    "dust",
+    "star"
+   ],
+   [
+    "dust",
+    "antenna",
+    "dust",
+    "dust",
+    "dust"
+   ],
+   [
+    "beacon",
+    "gear",
+    "gear",
+    "gear",
+    "gear"
+   ]
+  ],
+  "mysteryMask": [
+   [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   [
+    false,
+    false,
+    false,
+    false,
+    false
+   ]
+  ],
+  "reveal": null,
+  "grid": [
+   [
+    "rocket",
+    "dust",
+    "capsule",
+    "antenna",
+    "rocket"
+   ],
+   [
+    "gear",
+    "antenna",
+    "antenna",
+    "antenna",
+    "antenna"
+   ],
+   [
+    "antenna",
+    "star",
+    "dust",
+    "dust",
+    "star"
+   ],
+   [
+    "dust",
+    "antenna",
+    "dust",
+    "dust",
+    "dust"
+   ],
+   [
+    "beacon",
+    "gear",
+    "gear",
+    "gear",
+    "gear"
+   ]
+  ],
+  "lineWins": [],
+  "instantWins": [],
+  "scatters": [
+   {
+    "reel": 4,
+    "row": 0,
+    "symbol": "beacon"
+   }
+  ],
+  "multiplier": 1,
+  "winCx": 0
+ },
+ "bonus": null,
+ "totalWinCx": 0,
+ "totalWin": 0,
+ "capped": false
+}

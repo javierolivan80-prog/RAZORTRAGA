@@ -1,0 +1,124 @@
+{
+  "args": {
+    "spins": 2000000,
+    "seed": 42,
+    "mode": "buyFS",
+    "boost": false,
+    "workers": 4,
+    "json": "docs/sim/buyFS-2M-seed42.json"
+  },
+  "summary": {
+    "rounds": 2000000,
+    "rtp": 0.967890078,
+    "rtpStdErr": 0.001563704329088008,
+    "rtpCi95": [
+      0.9648252175149875,
+      0.9709549384850126
+    ],
+    "hitFrequency": 0.960131,
+    "stdDev": 2.2114118697377823,
+    "rtpBaseLines": 0,
+    "rtpBaseInstant": 0,
+    "rtpFS": 0.967890078,
+    "rtpSFS": 0,
+    "fsFrequency": 1,
+    "sfsFrequency": 0,
+    "avgFsWinX": 96.7890078,
+    "avgSfsWinX": 0,
+    "avgBonusSpins": 8.381681,
+    "maxWinX": 10000,
+    "cappedRounds": 55,
+    "distribution": [
+      {
+        "range": "0",
+        "rounds": 79738,
+        "probability": 0.039869,
+        "rtpShare": 0
+      },
+      {
+        "range": "[0x, 1x)",
+        "rounds": 10855,
+        "probability": 0.0054275,
+        "rtpShare": 0.000037462
+      },
+      {
+        "range": "[1x, 2x)",
+        "rounds": 31247,
+        "probability": 0.0156235,
+        "rtpShare": 0.000215039
+      },
+      {
+        "range": "[2x, 5x)",
+        "rounds": 106257,
+        "probability": 0.0531285,
+        "rtpShare": 0.001791791
+      },
+      {
+        "range": "[5x, 10x)",
+        "rounds": 160700,
+        "probability": 0.08035,
+        "rtpShare": 0.005881613
+      },
+      {
+        "range": "[10x, 20x)",
+        "rounds": 257329,
+        "probability": 0.1286645,
+        "rtpShare": 0.018713571
+      },
+      {
+        "range": "[20x, 50x)",
+        "rounds": 447587,
+        "probability": 0.2237935,
+        "rtpShare": 0.07403571
+      },
+      {
+        "range": "[50x, 100x)",
+        "rounds": 380704,
+        "probability": 0.190352,
+        "rtpShare": 0.136552783
+      },
+      {
+        "range": "[100x, 250x)",
+        "rounds": 363316,
+        "probability": 0.181658,
+        "rtpShare": 0.281490837
+      },
+      {
+        "range": "[250x, 500x)",
+        "rounds": 110981,
+        "probability": 0.0554905,
+        "rtpShare": 0.188544755
+      },
+      {
+        "range": "[500x, 1000x)",
+        "rounds": 36364,
+        "probability": 0.018182,
+        "rtpShare": 0.121564657
+      },
+      {
+        "range": "[1000x, 2500x)",
+        "rounds": 12457,
+        "probability": 0.0062285,
+        "rtpShare": 0.089905932
+      },
+      {
+        "range": "[2500x, 5000x)",
+        "rounds": 1980,
+        "probability": 0.00099,
+        "rtpShare": 0.032364586
+      },
+      {
+        "range": "[5000x, 10000x)",
+        "rounds": 430,
+        "probability": 0.000215,
+        "rtpShare": 0.014041342
+      },
+      {
+        "range": "≥10000x",
+        "rounds": 55,
+        "probability": 0.0000275,
+        "rtpShare": 0.00275
+      }
+    ]
+  }
+}

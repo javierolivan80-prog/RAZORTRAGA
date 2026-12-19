@@ -1,0 +1,7 @@
+node_modules
+dist
+coverage
+package-lock.json
+config/strips.generated.json
+tests/golden
+docs/sim
