@@ -1,0 +1,209 @@
+import { expect, test, type Page } from '@playwright/test';
+
+interface GalleryHook {
+  visible(): string[][];
+  plans(): string[][];
+  log(): string[];
+  fxActive(): number;
+  animActive(): number;
+  freeze(): void;
+  advance(dt: number): void;
+}
+declare global {
+  interface Window {
+    __gallery: GalleryHook;
+  }
+}
+
+function collectErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(String(e)));
+  return errors;
+}
+
+async function open(page: Page, query = ''): Promise<string[]> {
+  const errors = collectErrors(page);
+  await page.goto(`/gallery.html${query}`);
+  await expect(page.getByTestId('gallery-status')).toHaveText('Listo.');
+  return errors;
+}
+
+const runs = async (page: Page): Promise<number> =>
+  Number((await page.getByTestId('gallery-status').getAttribute('data-runs')) ?? 0);
+
+test.describe('galería: rodillos', () => {
+  test('giro completo repetido 4 veces: aterriza exactamente en el plan, sin errores', async ({
+    page,
+  }) => {
+    const errors = await open(page);
+    for (let i = 1; i <= 4; i++) {
+      await page.getByTestId('g-reel-spin').click();
+      await expect(page.getByTestId('gallery-status')).toContainText('terminado', {
+        timeout: 15_000,
+      });
+      expect(await runs(page)).toBe(i);
+      const { visible, plans } = await page.evaluate(() => ({
+        visible: window.__gallery.visible(),
+        plans: window.__gallery.plans(),
+      }));
+      expect(visible).toEqual(plans);
+      const log = await page.evaluate(() => window.__gallery.log());
+      // Cada rodillo acelera y se detiene una vez, en orden (parada individual escalonada).
+      expect(log.filter((l) => l.startsWith('stop'))).toEqual([
+        'stop:0',
+        'stop:1',
+        'stop:2',
+        'stop:3',
+        'stop:4',
+      ]);
+      expect(log.filter((l) => l.startsWith('accel'))).toHaveLength(5);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test('los rodillos se mueven realmente durante el giro (no es estático) y paran escalonados', async ({
+    page,
+  }) => {
+    await open(page);
+    await page.evaluate(() => {
+      window.__gallery.freeze();
+    });
+    const advance = (seconds: number): Promise<void> =>
+      page.evaluate(
+        (n) => {
+          for (let i = 0; i < n; i++) window.__gallery.advance(1 / 60);
+        },
+        Math.round(seconds * 60),
+      );
+    const stopCount = (): Promise<number> =>
+      page.evaluate(() => window.__gallery.log().filter((l) => l.startsWith('stop')).length);
+    await page.getByTestId('g-reel-spin').click();
+    await advance(0.5);
+    const mid = await page.evaluate(() => window.__gallery.visible());
+    // En pleno giro los sprites no están alineados en celdas: la lectura "visible" queda incompleta.
+    expect(mid.flat().filter((s) => s === '').length).toBeGreaterThan(5);
+    expect(await stopCount()).toBe(0);
+    await advance(1.3);
+    const some = await stopCount();
+    expect(some).toBeGreaterThan(0);
+    expect(some).toBeLessThan(5);
+    await advance(4);
+    expect(await stopCount()).toBe(5);
+    await expect(page.getByTestId('gallery-status')).toContainText('terminado');
+  });
+
+  test('parada individual y parada rápida terminan en el resultado correcto', async ({ page }) => {
+    const errors = await open(page);
+    for (const id of ['g-reel-stop-individual', 'g-reel-skip', 'g-reel-skip']) {
+      await page.getByTestId(id).click();
+      await expect(page.getByTestId('gallery-status')).toContainText('terminado', {
+        timeout: 15_000,
+      });
+      const { visible, plans } = await page.evaluate(() => ({
+        visible: window.__gallery.visible(),
+        plans: window.__gallery.plans(),
+      }));
+      expect(visible).toEqual(plans);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test('movimiento reducido: resultado inmediato y mismos eventos', async ({ page }) => {
+    await open(page, '?motion=reduce');
+    await page.getByTestId('g-reel-spin').click();
+    await expect(page.getByTestId('gallery-status')).toContainText('terminado', { timeout: 3000 });
+    const { visible, plans, log } = await page.evaluate(() => ({
+      visible: window.__gallery.visible(),
+      plans: window.__gallery.plans(),
+      log: window.__gallery.log(),
+    }));
+    expect(visible).toEqual(plans);
+    expect(log.filter((l) => l.startsWith('stop'))).toHaveLength(5);
+  });
+
+  test('calidad baja y velocidad ×2 también aterrizan bien', async ({ page }) => {
+    const errors = await open(page, '?quality=low');
+    await page.getByTestId('g-speed').selectOption('2');
+    await page.getByTestId('g-reel-spin').click();
+    await expect(page.getByTestId('gallery-status')).toContainText('terminado', {
+      timeout: 15_000,
+    });
+    expect(await page.evaluate(() => window.__gallery.visible())).toEqual(
+      await page.evaluate(() => window.__gallery.plans()),
+    );
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('galería: efectos', () => {
+  const fxButtons = [
+    'g-fx-particles',
+    'g-fx-flash',
+    'g-fx-glow',
+    'g-fx-shockwave',
+    'g-fx-lightburst',
+    'g-fx-shake',
+    'g-fx-coinrain',
+  ];
+
+  test('cada efecto se repite 3 veces sin errores y se limpia por completo', async ({ page }) => {
+    const errors = await open(page);
+    for (const id of fxButtons) {
+      for (let i = 0; i < 3; i++) await page.getByTestId(id).click();
+      await expect(page.getByTestId('gallery-status')).toContainText('terminado');
+    }
+    // Todo efecto termina: no quedan partículas ni animaciones vivas (sin fugas).
+    await expect
+      .poll(
+        () => page.evaluate(() => window.__gallery.fxActive() + window.__gallery.animActive()),
+        { timeout: 10_000 },
+      )
+      .toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('efectos durante un giro no rompen el aterrizaje', async ({ page }) => {
+    const errors = await open(page);
+    await page.getByTestId('g-reel-spin').click();
+    await page.getByTestId('g-fx-particles').click();
+    await page.getByTestId('g-fx-shake').click();
+    await page.getByTestId('g-fx-flash').click();
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => window.__gallery.log().filter((l) => l.startsWith('stop')).length),
+        { timeout: 15_000 },
+      )
+      .toBe(5);
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () =>
+              JSON.stringify(window.__gallery.visible()) ===
+              JSON.stringify(window.__gallery.plans()),
+          ),
+        { timeout: 5000 },
+      )
+      .toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('todos los botones de la galería están conectados a una animación real (auditoría)', async ({
+    page,
+  }) => {
+    await open(page);
+    const ids = await page
+      .locator('button[data-testid^="g-"]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
+    expect(ids.length).toBeGreaterThanOrEqual(10);
+    for (const id of ids) {
+      const before = await runs(page);
+      await page.getByTestId(id ?? '').click();
+      await expect.poll(() => runs(page), { timeout: 15_000 }).toBe(before + 1);
+    }
+  });
+});

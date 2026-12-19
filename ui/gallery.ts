@@ -1,0 +1,231 @@
+/**
+ * Galería de animaciones: ejecuta cada animación por separado, las veces que se quiera.
+ * Cada botón dispara el MISMO evento de presentación / la misma función de la vista que usa el juego
+ * (`view.spin`, `view.fx.*`, `view.celebrate`…): ningún botón reproduce un efecto "falso".
+ */
+import { GAME_CONFIG } from '../config/game.ts';
+import { ReelView, REELS, type ReelPlan } from './reels.ts';
+
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- conversión tipada de getElementById
+const $ = <T extends HTMLElement>(id: string): T => {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`Falta #${id}`);
+  return el as T;
+};
+
+const params = new URLSearchParams(location.search);
+let reduced = params.get('motion') === 'reduce';
+const symbolIds = GAME_CONFIG.symbols.map((s) => s.id);
+const strips = GAME_CONFIG.reelSets.base;
+
+const view = await ReelView.create($<HTMLCanvasElement>('reels'), () => reduced, symbolIds);
+view.setGrid(strips.map((s) => s.slice(0, 5)));
+
+const status = $('gallery-status');
+let runs = 0;
+const log: string[] = [];
+function setStatus(text: string): void {
+  status.textContent = text;
+  status.dataset['runs'] = String(runs);
+}
+
+function randomPlans(): ReelPlan[] {
+  return strips.map((strip) => {
+    // Aleatoriedad solo de demostración visual; el juego usa las paradas del motor.
+    const stop = Math.floor(Math.random() * strip.length);
+    const final = Array.from({ length: 5 }, (_, f) => strip[(stop + f) % strip.length] ?? 'dust');
+    return { strip, stop, final };
+  });
+}
+
+view.bus.on('reelStop', (e) => {
+  log.push(`stop:${e.reel}`);
+});
+view.bus.on('reelAccelerated', (e) => {
+  log.push(`accel:${e.reel}`);
+});
+
+let lastPlans: ReelPlan[] = [];
+
+async function playSpin(name: string, plans = randomPlans()): Promise<void> {
+  lastPlans = plans;
+  log.length = 0;
+  setStatus(`${name}: en curso`);
+  await view.spin(plans);
+  runs++;
+  setStatus(`${name}: terminado`);
+}
+
+interface Entry {
+  id: string;
+  label: string;
+  group: 'group-reels' | 'group-fx';
+  run: () => Promise<void> | void;
+}
+
+const C = 500;
+const entries: Entry[] = [
+  {
+    id: 'reel-spin',
+    label: 'Giro completo (5 rodillos)',
+    group: 'group-reels',
+    run: () => playSpin('reel-spin'),
+  },
+  {
+    id: 'reel-stop-individual',
+    label: 'Parada individual (impacto por rodillo)',
+    group: 'group-reels',
+    run: async () => {
+      await playSpin('reel-stop-individual');
+      setStatus(
+        `reel-stop-individual: terminado · ${log.filter((l) => l.startsWith('stop')).length} impactos`,
+      );
+    },
+  },
+  {
+    id: 'reel-skip',
+    label: 'Parada rápida (acelerar)',
+    group: 'group-reels',
+    run: async () => {
+      const p = playSpin('reel-skip');
+      await new Promise((r) => setTimeout(r, 700));
+      view.skipSpin();
+      await p;
+    },
+  },
+  {
+    id: 'fx-particles',
+    label: 'Partículas',
+    group: 'group-fx',
+    run: () => {
+      view.fx.burst({
+        x: C,
+        y: C,
+        count: 60,
+        colors: [0xffd32a, 0x48dbfb, 0xe056fd],
+        kind: 'spark',
+        speed: [150, 600],
+        life: [0.6, 1.3],
+        gravity: 300,
+        drag: 1,
+      });
+      runs++;
+      setStatus('fx-particles: terminado');
+    },
+  },
+  {
+    id: 'fx-flash',
+    label: 'Destello',
+    group: 'group-fx',
+    run: () => {
+      view.flash();
+      runs++;
+      setStatus('fx-flash: terminado');
+    },
+  },
+  {
+    id: 'fx-glow',
+    label: 'Brillo',
+    group: 'group-fx',
+    run: () => {
+      view.fx.glow(C, C, 520, 0xffd32a, 1.1);
+      runs++;
+      setStatus('fx-glow: terminado');
+    },
+  },
+  {
+    id: 'fx-shockwave',
+    label: 'Onda expansiva',
+    group: 'group-fx',
+    run: () => {
+      view.fx.shockwave(C, C, 0x48dbfb, 1100, 0.9);
+      runs++;
+      setStatus('fx-shockwave: terminado');
+    },
+  },
+  {
+    id: 'fx-lightburst',
+    label: 'Ráfaga de luz',
+    group: 'group-fx',
+    run: () => {
+      view.fx.lightBurst(C, C, 0xfff3a0, 900, 1.1);
+      runs++;
+      setStatus('fx-lightburst: terminado');
+    },
+  },
+  {
+    id: 'fx-shake',
+    label: 'Temblor controlado',
+    group: 'group-fx',
+    run: () => {
+      view.shake(14);
+      runs++;
+      setStatus('fx-shake: terminado');
+    },
+  },
+  {
+    id: 'fx-coinrain',
+    label: 'Lluvia de monedas',
+    group: 'group-fx',
+    run: () => {
+      view.celebrate(3, true);
+      runs++;
+      setStatus('fx-coinrain: terminado');
+    },
+  },
+];
+
+for (const e of entries) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = e.label;
+  b.dataset['testid'] = `g-${e.id}`;
+  b.setAttribute('data-testid', `g-${e.id}`);
+  b.addEventListener('click', () => {
+    void (async () => {
+      try {
+        await e.run();
+      } catch (err) {
+        setStatus(`${e.id}: ERROR ${String(err)}`);
+        throw err;
+      }
+    })();
+  });
+  $(e.group).append(b);
+}
+
+$<HTMLSelectElement>('g-quality').addEventListener('change', (ev) => {
+  view.setQuality((ev.target as HTMLSelectElement).value === 'low' ? 'low' : 'high');
+});
+$<HTMLSelectElement>('g-speed').addEventListener('change', (ev) => {
+  view.setTimeScale(Number((ev.target as HTMLSelectElement).value));
+});
+$<HTMLInputElement>('g-reduced').addEventListener('change', (ev) => {
+  reduced = (ev.target as HTMLInputElement).checked;
+});
+if (params.get('quality') === 'low') {
+  view.setQuality('low');
+  $<HTMLSelectElement>('g-quality').value = 'low';
+}
+
+setInterval(() => {
+  $('gallery-fps').textContent = `fps: ${view.fps > 0 ? view.fps.toFixed(0) : '—'}`;
+}, 500);
+
+/** Gancho de pruebas (solo lectura del estado; no decide nada). */
+Object.assign(globalThis, {
+  __gallery: {
+    visible: () => view.visibleSymbols(),
+    plans: () => lastPlans.map((p) => p.final),
+    log: () => [...log],
+    fxActive: () => view.fx.activeCount,
+    animActive: () => view.anim.activeCount,
+    reels: REELS,
+    freeze: () => {
+      view.freezeTime();
+    },
+    advance: (dt: number) => {
+      view.advance(dt);
+    },
+  },
+});

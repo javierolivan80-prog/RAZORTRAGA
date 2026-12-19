@@ -19,6 +19,7 @@ const COVERED_CONTROLS = [
   'auto-low',
   'btn-auto',
   'btn-reset',
+  'quality',
   'sim-spins',
   'sim-seed',
   'btn-sim',
@@ -351,6 +352,24 @@ test('movimiento reducido: el juego funciona sin animación de giro', async ({ p
   await page.getByTestId('btn-spin').click();
   await waitIdle(page);
   await expect(page.locator('#history-body tr')).toHaveCount(1);
+});
+
+test('calidad gráfica: se puede cambiar, se recuerda y el juego sigue girando', async ({
+  page,
+}) => {
+  const errors = await open(page, 'seed=3&speed=0.2&balance=1000');
+  await expect(page.getByTestId('quality')).toHaveValue('auto');
+  await page.getByTestId('quality').selectOption('low');
+  await page.getByTestId('btn-spin').click();
+  await waitIdle(page);
+  await page.reload();
+  await expect(page.getByTestId('btn-spin')).toHaveText('Girar');
+  await expect(page.getByTestId('quality')).toHaveValue('low');
+  await page.getByTestId('quality').selectOption('high');
+  await page.getByTestId('btn-spin').click();
+  await waitIdle(page);
+  await expect(page.locator('#history-body tr')).toHaveCount(1);
+  expect(errors).toEqual([]);
 });
 
 test('responsive: sin desbordamiento horizontal', async ({ page }) => {

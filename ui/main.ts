@@ -42,7 +42,7 @@ import {
   type AutoplaySettings,
   type AutoplayState,
 } from './logic.ts';
-import { ReelView } from './reels.ts';
+import { ReelView, type ReelPlan } from './reels.ts';
 import { drawSymbol } from './symbols.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- conversión tipada de getElementById
@@ -67,7 +67,16 @@ const reducedMotion = (): boolean => params.get('motion') === 'reduce' || motion
 const game = compileGame(GAME_CONFIG);
 const session = new GameSession(game, rng, startBalance);
 const audio = new SynthAudio(localStorage.getItem('nebula-muted') === '1');
-const view = new ReelView($<HTMLCanvasElement>('reels'), reducedMotion);
+const view = await ReelView.create(
+  $<HTMLCanvasElement>('reels'),
+  reducedMotion,
+  GAME_CONFIG.symbols.map((sym) => sym.id),
+);
+view.bus.on('reelStop', () => {
+  audio.play('stop');
+});
+const qualityParam = params.get('quality');
+const savedQuality = qualityParam ?? localStorage.getItem('nebula-quality') ?? 'auto';
 const NAMES = new Map(GAME_CONFIG.symbols.map((s) => [s.id, s.name]));
 
 // ------------------------------------------------------------------ estado UI
@@ -179,18 +188,18 @@ async function animateStage(
   winSoFar: { cx: number },
   betMc: number,
 ): Promise<void> {
-  view.startSpin();
   audio.play('spin');
-  await wait(450);
   const shown = stage.reelGrid.map((col, r) =>
     col.map((id, f) => (stage.mysteryMask[r]?.[f] ? 'nebula' : id)),
   );
-  for (let r = 0; r < 5; r++) {
-    await wait(r === 0 ? 0 : 140);
-    view.grid[r] = [...(shown[r] ?? [])];
-    view.stopReel(r);
-    audio.play('stop');
-  }
+  const strips = GAME_CONFIG.reelSets[stage.reelSet];
+  const plans: ReelPlan[] = shown.map((final, r) => ({
+    strip: strips[r] ?? [],
+    stop: stage.stops[r] ?? 0,
+    final,
+  }));
+  view.setTimeScale(speedFactor > 0 ? 1 / speedFactor : 100);
+  await view.spin(plans, { instant: speedFactor <= 0 || reducedMotion() });
   view.setGrid(shown);
   if (stage.reveal) {
     await wait(350);
@@ -223,7 +232,7 @@ async function animateStage(
     setMessage(
       `Línea ${lw.line + 1}: ${lw.count} × ${NAMES.get(lw.symbol) ?? lw.symbol} = ${formatCredits((lw.payCx * stage.multiplier * betMc) / 100)}`,
     );
-    await wait(380);
+    await wait(280);
   }
   if (stage.winCx > 0) {
     winSoFar.cx += stage.winCx;
@@ -248,9 +257,11 @@ async function present(r: RoundResult): Promise<void> {
     audio.play('bonus');
     setMessage(`¡${title}! Las nebulosas bajan una fila por tirada y el multiplicador sube.`);
     $('hud-bonus').textContent = b.kind;
-    await wait(1400);
+    await wait(950);
     view.setBanner(null);
     for (const s of b.spins) {
+      // Ritmo de bonus más ágil: tiradas ~1,7× más rápidas (respeta el avance rápido del jugador).
+      speedFactor = Math.min(speedFactor, baseSpeed * 0.6);
       view.setStacks(s.stacksBefore);
       $('hud-mult').textContent = `x${s.multiplier}`;
       $('hud-bonus').textContent = `${b.kind} · tirada ${s.index + 1}`;
@@ -258,11 +269,11 @@ async function present(r: RoundResult): Promise<void> {
       if (s.retriggers > 0) {
         setMessage(`¡${s.retriggers} baliza(s)! Las nebulosas se alargan.`);
         audio.play('bonus');
-        await wait(500);
+        await wait(350);
       }
       view.setStacks(s.stacksAfter);
       audio.play('nudge');
-      await wait(250);
+      await wait(140);
     }
     view.setStacks([]);
   }
@@ -324,6 +335,8 @@ async function celebrate(r: RoundResult, tier: Celebration): Promise<void> {
 async function runRound(mode: RoundMode): Promise<boolean> {
   if (busy) {
     speedFactor = Math.min(speedFactor, 0.08);
+    view.setTimeScale(1 / speedFactor);
+    view.skipSpin();
     return false;
   }
   const req: RoundRequest = { bet: bet(), mode, boost: mode === 'spin' && boostOn() };
@@ -348,6 +361,7 @@ async function runRound(mode: RoundMode): Promise<boolean> {
     busy = false;
     speedFactor = baseSpeed;
     addHistory(result);
+    autoQualityCheck();
     renderSessionStats();
     renderControls();
     checkReminder();
@@ -580,7 +594,27 @@ function bind(): void {
   });
 }
 
+function applyQuality(choice: string): void {
+  const sel = $<HTMLSelectElement>('quality');
+  sel.value = ['auto', 'high', 'low'].includes(choice) ? choice : 'auto';
+  localStorage.setItem('nebula-quality', sel.value);
+  view.setQuality(sel.value === 'low' ? 'low' : 'high');
+}
+
+/** Calidad automática: si el giro va por debajo de ~42 fps se pasa a calidad baja. */
+function autoQualityCheck(): void {
+  if ($<HTMLSelectElement>('quality').value !== 'auto') return;
+  if (view.getQuality() === 'high' && view.fps > 0 && view.fps < 42) {
+    view.setQuality('low');
+    setMessage('Rendimiento bajo: se ha activado la calidad gráfica baja automáticamente.');
+  }
+}
+
 function init(): void {
+  applyQuality(savedQuality);
+  $('quality').addEventListener('change', () => {
+    applyQuality($<HTMLSelectElement>('quality').value);
+  });
   $('dbg-rng').textContent =
     seedParam !== null
       ? `xoshiro128** semilla ${seedParam} (modo prueba)`

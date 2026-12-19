@@ -1,378 +1,639 @@
 /**
- * Renderizador Canvas 2D de la rejilla 5×5 y presentador de resultados.
- * Solo dibuja y secuencia el `RoundResult` ya calculado por el motor.
+ * Vista PixiJS (WebGL) de la rejilla 5×5. Solo presenta el `RoundResult` ya calculado por el motor:
+ * los rodillos giran con física analítica (`ReelMotion`) y aterrizan EXACTAMENTE en las paradas del motor.
+ * Mundo lógico 1000×1000, escalado al tamaño del canvas; tiempo por delta time (ticker de Pixi).
  */
-import type { MysteryStack, StageResult } from '../engine/types.ts';
+import {
+  Application,
+  BlurFilter,
+  Container,
+  Graphics,
+  Sprite,
+  Text,
+  Texture,
+  TilingSprite,
+} from 'pixi.js';
+import type { MysteryStack } from '../engine/types.ts';
+import { Animator } from './anim/animator.ts';
+import { DEFAULT_ANIM_CONFIG, type AnimConfig, type Quality } from './anim/config.ts';
+import { EventBus } from './anim/events.ts';
+import { ReelMotion, symbolAt } from './anim/reelMotion.ts';
+import { FxSystem } from './fx/fx.ts';
+import { createFxTextures, type FxTextures } from './fx/textures.ts';
 import { SYMBOL_COLORS, drawSymbol } from './symbols.ts';
 
-const REELS = 5;
-const ROWS = 5;
+export const REELS = 5;
+export const ROWS = 5;
+export const WORLD = 1000;
+const CELL = WORLD / REELS;
+const TEX_PX = 256;
+const POOL = ROWS + 3;
 
-interface Highlight {
-  cells: [number, number][];
-  color: string;
-  coin?: boolean;
+const hex = (css: string | undefined): number => Number.parseInt((css ?? '#ffffff').slice(1), 16);
+
+/** Plan de giro de un rodillo: tira real del motor, parada y ventana final visible. */
+export interface ReelPlan {
+  readonly strip: readonly string[];
+  readonly stop: number;
+  /** Símbolos que se mostrarán al terminar (5). Debe coincidir con la tira en `stop`, salvo capas. */
+  readonly final: readonly string[];
 }
 
-interface Particle {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-  color: string;
-  coin?: boolean;
+export interface SpinOptions {
+  /** Sin animación (movimiento reducido): coloca el resultado y emite los mismos eventos. */
+  instant?: boolean;
+}
+
+interface ReelRuntime {
+  motion: ReelMotion;
+  plan: ReelPlan;
+  old: readonly string[];
+  start: number;
+  accelerated: boolean;
+  stopped: boolean;
+  done: boolean;
+}
+
+interface Column {
+  root: Container;
+  holder: Container;
+  sprites: Sprite[];
+  streak: TilingSprite;
+  blur: BlurFilter;
+  mask: Graphics;
 }
 
 export class ReelView {
-  private readonly ctx: CanvasRenderingContext2D;
-  private size = 500;
+  readonly bus = new EventBus();
+  readonly anim = new Animator();
+  readonly fx: FxSystem;
+  /** Solo para la depuración. */
+  fps = 0;
   grid: string[][] = Array.from({ length: REELS }, () =>
     Array.from({ length: ROWS }, () => 'dust'),
   );
-  /** Desplazamiento vertical (en celdas) por rodillo durante el giro. */
-  private offsets = new Array<number>(REELS).fill(0);
-  private spinning = new Array<boolean>(REELS).fill(false);
-  private blurSymbols: string[] = [
-    'planet',
-    'moon',
-    'rocket',
-    'star',
-    'shard',
-    'gear',
-    'antenna',
-    'capsule',
-  ];
+
+  private readonly world = new Container();
+  private readonly cols: Column[] = [];
+  private readonly textures = new Map<string, Texture>();
+  private readonly fxTex: FxTextures;
+  private readonly stackLayer = new Container();
+  private readonly overlay = new Graphics();
+  private readonly hud = new Container();
+  private readonly meterBar = new Graphics();
+  private readonly meterText: Text;
+  private readonly bannerBg = new Graphics();
+  private readonly bannerTitle: Text;
+  private readonly bannerSub: Text;
+  private readonly labelPool: Text[] = [];
+
+  private quality: Quality = 'high';
+  private timeScale = 1;
+  private clock = 0;
+  private runtimes: (ReelRuntime | null)[] = new Array<ReelRuntime | null>(REELS).fill(null);
+  private spinResolve: (() => void) | null = null;
   private stacks: MysteryStack[] = [];
-  private highlight: Highlight | null = null;
-  private labels: { reel: number; row: number; text: string }[] = [];
-  private banner: { text: string; sub: string } | null = null;
-  private particles: Particle[] = [];
-  private revealFlash = 0;
   private winCells: Set<string> | null = null;
+  private highlight: { cells: [number, number][]; color: number } | null = null;
+  private labels: { reel: number; row: number; text: string }[] = [];
   private meter: { text: string; tier: string } | null = null;
   private shakeAmp = 0;
   private pulse = 0;
-  private rings: { r: number; life: number }[] = [];
-  private frameReq = 0;
-  private lastFrame = 0;
-  /** Medición de fps durante el giro (para la depuración). */
-  fps = 0;
+  private overlayDirty = true;
 
-  constructor(
+  private constructor(
+    readonly app: Application,
     private readonly canvas: HTMLCanvasElement,
     private readonly reducedMotion: () => boolean,
+    private readonly cfg: AnimConfig,
   ) {
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Canvas 2D no disponible');
-    this.ctx = ctx;
+    this.fxTex = createFxTextures();
+    this.fx = new FxSystem(this.fxTex, this.anim, () => this.cfg.quality[this.quality], {
+      w: WORLD,
+      h: WORLD,
+    });
+    const style = {
+      fontFamily: 'system-ui, sans-serif',
+      fontWeight: '800' as const,
+      fill: 0xffd32a,
+      stroke: { color: 0x000000, width: 8 },
+    };
+    this.meterText = new Text({ text: '', style: { ...style, fontSize: 56 } });
+    this.meterText.anchor.set(0.5);
+    this.bannerTitle = new Text({ text: '', style: { ...style, fontSize: 80 } });
+    this.bannerTitle.anchor.set(0.5);
+    this.bannerSub = new Text({
+      text: '',
+      style: { ...style, fontSize: 44, fill: 0xffffff, stroke: { color: 0x000000, width: 6 } },
+    });
+    this.bannerSub.anchor.set(0.5);
+  }
+
+  static async create(
+    canvas: HTMLCanvasElement,
+    reducedMotion: () => boolean,
+    symbolIds: readonly string[],
+    cfg: AnimConfig = DEFAULT_ANIM_CONFIG,
+  ): Promise<ReelView> {
+    const app = new Application();
+    await app.init({
+      canvas,
+      width: 500,
+      height: 500,
+      backgroundColor: 0x0b0f24,
+      antialias: true,
+      resolution: Math.min(2, globalThis.devicePixelRatio || 1),
+      autoDensity: false,
+      preference: 'webgl',
+    });
+    // El lienzo es decorativo (la información accesible está en el DOM): se retira el botón táctil de Pixi.
+    app.renderer.accessibility.destroy();
+    const v = new ReelView(app, canvas, reducedMotion, cfg);
+    v.build(symbolIds);
+    return v;
+  }
+
+  // ---------------------------------------------------------------- construcción
+  private build(symbolIds: readonly string[]): void {
+    for (const id of new Set([...symbolIds, 'dust', 'nebula'])) {
+      const c = document.createElement('canvas');
+      c.width = TEX_PX;
+      c.height = TEX_PX;
+      const ctx = c.getContext('2d');
+      if (!ctx) throw new Error('Canvas 2D no disponible');
+      drawSymbol(ctx, id, 0, 0, TEX_PX);
+      this.textures.set(id, Texture.from(c));
+    }
+    const { app, world } = this;
+    app.stage.addChild(world);
+
+    const bg = new Graphics().rect(0, 0, WORLD, WORLD).fill(0x0b0f24);
+    world.addChild(bg);
+    for (let r = 0; r < REELS; r++) {
+      const root = new Container();
+      root.x = r * CELL;
+      const lane = new Graphics().rect(0, 0, CELL, WORLD).fill(r % 2 ? 0x121a3a : 0x0f1631);
+      const mask = new Graphics().rect(0, 0, CELL, WORLD).fill(0xffffff);
+      const streak = new TilingSprite({ texture: this.fxTex.streak, width: CELL, height: WORLD });
+      streak.tileScale.set(1, 1.2);
+      streak.alpha = 0;
+      streak.blendMode = 'add';
+      const holder = new Container();
+      const blur = new BlurFilter({ strengthX: 0, strengthY: 0, quality: 2 });
+      const sprites: Sprite[] = [];
+      for (let k = 0; k < POOL; k++) {
+        const s = new Sprite(this.tex('dust'));
+        s.anchor.set(0.5);
+        s.x = CELL / 2;
+        s.visible = false;
+        sprites.push(s);
+        holder.addChild(s);
+      }
+      root.addChild(lane, holder, streak, mask);
+      root.mask = mask;
+      world.addChild(root);
+      this.cols.push({ root, holder, sprites, streak, blur, mask });
+    }
+    const vignette = new Sprite(this.fxTex.vignette);
+    vignette.width = WORLD;
+    vignette.height = WORLD;
+    world.addChild(this.stackLayer, vignette, this.overlay, this.fx.layer, this.hud);
+    this.hud.addChild(
+      this.meterBar,
+      this.meterText,
+      this.bannerBg,
+      this.bannerTitle,
+      this.bannerSub,
+    );
+    this.meterText.position.set(WORLD / 2, 60);
+    this.bannerTitle.position.set(WORLD / 2, 440);
+    this.bannerSub.position.set(WORLD / 2, 550);
+    this.hud.eventMode = 'none';
+
+    this.bus.on('reelStop', (e) => {
+      // Impacto del rodillo: polvo estelar + microtemblor (solo presentación).
+      if (this.reducedMotion()) return;
+      const x = e.reel * CELL + CELL / 2;
+      this.fx.burst({
+        x,
+        y: WORLD - 10,
+        count: 14,
+        colors: [0x8fa8ff, 0xffffff],
+        speed: [80, 260],
+        angle: -Math.PI / 2,
+        spread: 2.4,
+        life: [0.25, 0.55],
+        size: [0.12, 0.28],
+        gravity: 260,
+      });
+      this.shake(2.5);
+    });
+
     this.resize();
     new ResizeObserver(() => {
       this.resize();
-    }).observe(canvas);
-    this.loop(performance.now());
+    }).observe(this.canvas);
+    app.ticker.add((t) => {
+      this.update(Math.min(0.05, t.deltaMS / 1000));
+    });
+    this.renderAll();
+  }
+
+  private tex(id: string): Texture {
+    return this.textures.get(id) ?? this.textures.get('dust') ?? Texture.EMPTY;
   }
 
   private resize(): void {
     const rect = this.canvas.getBoundingClientRect();
+    const size = Math.max(200, Math.floor(rect.width || 500));
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
-    this.size = Math.max(200, Math.floor(rect.width));
-    this.canvas.width = Math.floor(this.size * dpr);
-    this.canvas.height = Math.floor(this.size * dpr);
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.app.renderer.resize(size, size, dpr);
+    this.world.scale.set(size / WORLD);
+    this.overlayDirty = true;
   }
 
-  private loop = (t: number): void => {
-    const dt = Math.min(0.05, (t - this.lastFrame) / 1000 || 0.016);
-    if (this.spinning.some(Boolean)) this.fps = this.fps * 0.9 + (1 / Math.max(dt, 0.001)) * 0.1;
-    this.lastFrame = t;
-    for (let r = 0; r < REELS; r++)
-      if (this.spinning[r]) this.offsets[r] = ((this.offsets[r] ?? 0) + dt * 18) % 1000;
-    for (const p of this.particles) {
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vy += 300 * dt;
-      p.life -= dt;
-    }
-    this.particles = this.particles.filter((p) => p.life > 0);
-    this.revealFlash = Math.max(0, this.revealFlash - dt * 2);
-    this.shakeAmp = Math.max(0, this.shakeAmp - dt * 30);
-    this.pulse += dt;
-    for (const ring of this.rings) {
-      ring.r += dt * this.size * 0.9;
-      ring.life -= dt * 1.2;
-    }
-    this.rings = this.rings.filter((ring) => ring.life > 0);
-    this.draw();
-    this.frameReq = requestAnimationFrame(this.loop);
-  };
-
-  destroy(): void {
-    cancelAnimationFrame(this.frameReq);
+  // ---------------------------------------------------------------- ajustes
+  setQuality(q: Quality): void {
+    this.quality = q;
+    if (q === 'low') for (const c of this.cols) c.holder.filters = null;
   }
 
-  private draw(): void {
-    const { ctx } = this;
-    ctx.save();
-    if (this.shakeAmp > 0.2) {
-      // efecto visual: no afecta al juego
-      ctx.translate((Math.random() - 0.5) * this.shakeAmp, (Math.random() - 0.5) * this.shakeAmp);
-    }
-    this.drawScene();
-    ctx.restore();
+  getQuality(): Quality {
+    return this.quality;
   }
 
-  private drawScene(): void {
-    const { ctx, size } = this;
-    const cell = size / REELS;
-    ctx.clearRect(0, 0, size, size);
-    ctx.fillStyle = '#0b0f24';
-    ctx.fillRect(0, 0, size, size);
-    for (let r = 0; r < REELS; r++) {
-      ctx.fillStyle = r % 2 ? '#121a3a' : '#0f1631';
-      ctx.fillRect(r * cell, 0, cell, size);
-      for (let f = 0; f < ROWS; f++) {
-        const x = r * cell;
-        const y = f * cell;
-        const covered = this.stacks.some((st) => st.reel === r && f >= st.top && f <= st.bottom);
-        if (this.spinning[r] && covered) {
-          drawSymbol(ctx, 'nebula', x, y, cell);
-        } else if (this.spinning[r]) {
-          const off = this.offsets[r] ?? 0;
-          const idx = Math.floor(off + f) % this.blurSymbols.length;
-          const frac = off % 1;
-          ctx.save();
-          ctx.globalAlpha = 0.55;
-          drawSymbol(ctx, this.blurSymbols[idx] ?? 'dust', x, y + frac * cell - cell / 2, cell);
-          ctx.restore();
-        } else {
-          drawSymbol(ctx, this.grid[r]?.[f] ?? 'dust', x, y, cell);
-        }
-      }
+  /** Velocidad global de las animaciones (1 = normal, 2 = rápido). */
+  setTimeScale(s: number): void {
+    this.timeScale = Math.max(0.05, s);
+    this.anim.timeScale = this.timeScale;
+  }
+
+  // ---------------------------------------------------------------- bucle
+  private update(rawDt: number): void {
+    const dt = rawDt * this.timeScale;
+    if (this.runtimes.some(Boolean)) this.fps = this.fps * 0.9 + (1 / Math.max(rawDt, 0.001)) * 0.1;
+    this.pulse += rawDt;
+    this.anim.update(rawDt);
+    this.fx.update(dt);
+    if (this.spinResolve) this.stepSpin(dt);
+    this.renderAll();
+    if (this.shakeAmp > 0.05) {
+      this.world.pivot.set(0, 0);
+      const s = this.world.scale.x;
+      this.world.position.set(
+        (Math.random() - 0.5) * this.shakeAmp * s,
+        (Math.random() - 0.5) * this.shakeAmp * s,
+      );
+      this.shakeAmp *= Math.pow(0.002, rawDt);
+    } else if (this.world.position.x !== 0 || this.world.position.y !== 0) {
+      this.world.position.set(0, 0);
+      this.shakeAmp = 0;
     }
-    if (this.winCells) {
-      for (let r = 0; r < REELS; r++) {
-        for (let f = 0; f < ROWS; f++) {
-          if (this.winCells.has(`${r},${f}`)) continue;
-          ctx.fillStyle = 'rgba(5,8,20,0.55)';
-          ctx.fillRect(r * cell, f * cell, cell, cell);
-        }
-      }
-      const glow = 0.6 + 0.4 * Math.sin(this.pulse * 8);
-      ctx.save();
-      ctx.shadowColor = '#ffd32a';
-      ctx.shadowBlur = 14 * glow;
-      ctx.strokeStyle = '#ffd32a';
-      ctx.lineWidth = 3;
-      for (const key of this.winCells) {
-        const [r, f] = key.split(',').map(Number) as [number, number];
-        ctx.strokeRect(r * cell + 3, f * cell + 3, cell - 6, cell - 6);
-      }
-      ctx.restore();
-    }
-    // Pilas de misterio (contorno)
-    for (const st of this.stacks) {
-      const top = Math.max(0, st.top);
-      const bottom = Math.min(ROWS - 1, st.bottom);
-      if (bottom < top) continue;
-      ctx.strokeStyle = '#e056fd';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(st.reel * cell + 2, top * cell + 2, cell - 4, (bottom - top + 1) * cell - 4);
-    }
-    if (this.revealFlash > 0) {
-      ctx.fillStyle = `rgba(255,255,255,${this.revealFlash * 0.4})`;
-      ctx.fillRect(0, 0, size, size);
-    }
-    if (this.highlight) {
-      const { cells, color } = this.highlight;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      cells.forEach(([r, f], i) => {
-        const px = r * cell + cell / 2;
-        const py = f * cell + cell / 2;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
+    if (this.overlayDirty || this.winCells || this.highlight || this.stacks.length)
+      this.drawOverlay();
+    this.overlayDirty = false;
+  }
+
+  /** Modo captura/pruebas: detiene el reloj real; el tiempo avanza solo con `advance(dt)` (determinista). */
+  freezeTime(): void {
+    this.app.ticker.stop();
+  }
+
+  advance(dt: number): void {
+    this.update(dt);
+    this.app.render();
+  }
+
+  // ---------------------------------------------------------------- giro
+  /**
+   * Gira los 5 rodillos y aterriza en `plans`. Emite `spinStart`, `reelAccelerated`, `reelStop` (impacto),
+   * `allReelsStopped`. Resuelve cuando todos terminaron (incluido el rebote).
+   */
+  spin(plans: readonly ReelPlan[], opts: SpinOptions = {}): Promise<void> {
+    if (plans.length !== REELS) throw new RangeError('Se esperan 5 planes de rodillo');
+    this.cancelSpin();
+    this.clearDecorations();
+    this.bus.emit({ type: 'spinStart', reels: REELS });
+    if (opts.instant ?? this.reducedMotion()) {
+      plans.forEach((p, r) => {
+        this.grid[r] = [...p.final];
+        this.bus.emit({ type: 'reelStop', reel: r, symbols: p.final });
       });
-      ctx.stroke();
-      for (const [r, f] of cells) {
-        ctx.strokeRect(r * cell + 3, f * cell + 3, cell - 6, cell - 6);
+      this.renderAll();
+      this.bus.emit({ type: 'allReelsStopped' });
+      return Promise.resolve();
+    }
+    const c = this.cfg.reels;
+    this.clock = 0;
+    plans.forEach((plan, r) => {
+      this.runtimes[r] = {
+        motion: new ReelMotion(c, c.minCruise + r * c.stagger),
+        plan,
+        old: [...(this.grid[r] ?? [])],
+        start: r * c.startStagger,
+        accelerated: false,
+        stopped: false,
+        done: false,
+      };
+    });
+    return new Promise<void>((resolve) => {
+      this.spinResolve = resolve;
+    });
+  }
+
+  private stepSpin(dt: number): void {
+    this.clock += dt;
+    let allDone = true;
+    for (let r = 0; r < REELS; r++) {
+      const rt = this.runtimes[r];
+      if (!rt || rt.done) continue;
+      const local = this.clock - rt.start;
+      const m = rt.motion;
+      if (!rt.accelerated && local >= this.cfg.reels.accelTime) {
+        rt.accelerated = true;
+        this.bus.emit({ type: 'reelAccelerated', reel: r });
       }
-    }
-    for (const l of this.labels) {
-      ctx.font = `bold ${Math.round(cell * 0.22)}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = '#000';
-      const cx = l.reel * cell + cell / 2;
-      const cy = l.row * cell + cell * 0.78;
-      ctx.strokeText(l.text, cx, cy);
-      ctx.fillStyle = '#ffd32a';
-      ctx.fillText(l.text, cx, cy);
-    }
-    for (const p of this.particles) {
-      ctx.globalAlpha = Math.min(1, p.life);
-      ctx.fillStyle = p.color;
-      if (p.coin) {
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#a67c00';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-      } else {
-        ctx.fillRect(p.x, p.y, 4, 4);
+      if (!rt.stopped && local >= m.impactTime) {
+        rt.stopped = true;
+        this.bus.emit({ type: 'reelStop', reel: r, symbols: rt.plan.final });
       }
+      if (local >= m.totalTime) {
+        rt.done = true;
+        this.grid[r] = [...rt.plan.final];
+        this.runtimes[r] = null;
+      } else allDone = false;
     }
-    ctx.globalAlpha = 1;
-    for (const ring of this.rings) {
-      ctx.globalAlpha = Math.max(0, ring.life);
-      ctx.strokeStyle = '#ffd32a';
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.arc(size / 2, size / 2, ring.r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-    if (this.meter) {
-      const bigTier = ['big', 'mega', 'max'].includes(this.meter.tier);
-      const scale = bigTier && !this.reducedMotion() ? 1 + Math.sin(this.pulse * 12) * 0.04 : 1;
-      const fontPx = Math.round(size * (bigTier ? 0.075 : 0.055));
-      ctx.fillStyle = 'rgba(5,8,20,0.8)';
-      ctx.fillRect(0, 0, size, size * 0.12);
-      ctx.save();
-      ctx.translate(size / 2, size * 0.06);
-      ctx.scale(scale, scale);
-      ctx.font = `bold ${fontPx}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = '#000';
-      ctx.strokeText(this.meter.text, 0, 0);
-      const g = ctx.createLinearGradient(0, -fontPx / 2, 0, fontPx / 2);
-      g.addColorStop(0, '#fff3a0');
-      g.addColorStop(1, bigTier ? '#ff7a00' : '#ffd32a');
-      ctx.fillStyle = g;
-      if (bigTier) {
-        ctx.shadowColor = '#ffb300';
-        ctx.shadowBlur = 18;
-      }
-      ctx.fillText(this.meter.text, 0, 0);
-      ctx.restore();
-    }
-    if (this.banner) {
-      ctx.fillStyle = 'rgba(5,8,20,0.72)';
-      ctx.fillRect(0, size * 0.35, size, size * 0.3);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#ffd32a';
-      ctx.font = `bold ${Math.round(size * 0.075)}px system-ui, sans-serif`;
-      ctx.fillText(this.banner.text, size / 2, size * 0.46);
-      ctx.fillStyle = '#fff';
-      ctx.font = `${Math.round(size * 0.045)}px system-ui, sans-serif`;
-      ctx.fillText(this.banner.sub, size / 2, size * 0.56);
+    if (allDone) {
+      const resolve = this.spinResolve;
+      this.spinResolve = null;
+      this.bus.emit({ type: 'allReelsStopped' });
+      resolve?.();
     }
   }
 
-  // ------------------------------------------------------------ primitivas de animación
+  /** Detiene todo de inmediato en el resultado final (botón "parar"). Mantiene los eventos y el orden. */
+  skipSpin(): void {
+    if (!this.spinResolve) return;
+    this.clock += 100;
+    this.stepSpin(0);
+  }
 
+  private cancelSpin(): void {
+    if (!this.spinResolve) return;
+    this.skipSpin();
+  }
+
+  get spinning(): boolean {
+    return this.spinResolve !== null;
+  }
+
+  // ---------------------------------------------------------------- render de rodillos
+  private renderAll(): void {
+    const cfg = this.cfg.reels;
+    for (let r = 0; r < REELS; r++) {
+      const col = this.cols[r];
+      if (!col) continue;
+      const rt = this.runtimes[r];
+      let p = 0;
+      let speedN = 0;
+      if (rt) {
+        const local = Math.max(0, this.clock - rt.start);
+        p = rt.motion.position(local);
+        speedN = Math.min(1.2, rt.motion.speed(local) / cfg.maxSpeed);
+      }
+      const stretch = 1 + cfg.stretchMax * speedN;
+      const base = j0(p);
+      for (let k = 0; k < POOL; k++) {
+        const s = col.sprites[k];
+        if (!s) continue;
+        const j = base + k;
+        let id: string | undefined;
+        if (rt) id = symbolAt(j, rt.old, rt.plan.strip, rt.plan.stop, rt.motion.travel);
+        else id = j >= 0 && j < ROWS ? this.grid[r]?.[j] : undefined;
+        const y = (j - p + 0.5) * CELL;
+        if (id === undefined || y < -CELL || y > WORLD + CELL) {
+          s.visible = false;
+          continue;
+        }
+        s.visible = true;
+        const t = this.tex(id);
+        if (s.texture !== t) s.texture = t;
+        s.label = id;
+        s.y = y;
+        const sc = CELL / TEX_PX;
+        s.scale.set(sc, sc * stretch);
+        s.alpha = this.quality === 'low' ? 1 - 0.3 * Math.min(1, speedN) : 1;
+      }
+      // Desenfoque de movimiento ∝ velocidad (alta calidad) + estelas de velocidad.
+      const q = this.cfg.quality[this.quality];
+      if (q.blurFilter && speedN > 0.08) {
+        col.blur.strengthY = cfg.blurMax * Math.min(1, speedN);
+        col.holder.filters = [col.blur];
+      } else col.holder.filters = null;
+      col.streak.alpha = rt ? 0.28 * Math.min(1, speedN) : 0;
+      col.streak.tilePosition.y = (p * CELL * 1.7) % 154;
+    }
+  }
+
+  /** Símbolos que ve el jugador ahora mismo por rodillo/fila (para tests: reposo = rejilla). */
+  visibleSymbols(): string[][] {
+    return this.cols.map((col) => {
+      const out: string[] = [];
+      for (let f = 0; f < ROWS; f++) {
+        const y = (f + 0.5) * CELL;
+        const hit = col.sprites.find((s) => s.visible && Math.abs(s.y - y) < CELL * 0.1);
+        out.push(hit?.label ?? '');
+      }
+      return out;
+    });
+  }
+
+  // ---------------------------------------------------------------- decoraciones
   setGrid(grid: readonly (readonly string[])[]): void {
     this.grid = grid.map((c) => [...c]);
+    this.renderAll();
   }
 
   setStacks(stacks: readonly MysteryStack[]): void {
     this.stacks = [...stacks];
+    this.overlayDirty = true;
   }
 
   clearDecorations(): void {
     this.highlight = null;
     this.labels = [];
-    this.banner = null;
     this.winCells = null;
+    this.setBanner(null);
+    this.syncLabels();
+    this.overlayDirty = true;
   }
 
   setWinCells(cells: readonly (readonly [number, number])[]): void {
     this.winCells = new Set(cells.map(([r, f]) => `${r},${f}`));
-  }
-
-  setWinMeter(text: string | null, tier = 'none'): void {
-    this.meter = text ? { text, tier } : null;
-  }
-
-  shake(amplitude: number): void {
-    if (!this.reducedMotion()) this.shakeAmp = amplitude;
-  }
-
-  setBanner(text: string | null, sub = ''): void {
-    this.banner = text ? { text, sub } : null;
-  }
-
-  startSpin(): void {
-    this.clearDecorations();
-    if (this.reducedMotion()) return;
-    this.spinning.fill(true);
-  }
-
-  stopReel(r: number): void {
-    this.spinning[r] = false;
-  }
-
-  stopAll(): void {
-    this.spinning.fill(false);
-  }
-
-  flash(): void {
-    if (!this.reducedMotion()) this.revealFlash = 1;
+    this.overlayDirty = true;
   }
 
   showLine(cells: readonly (readonly [number, number])[], symbol: string): void {
-    this.highlight = {
-      cells: cells.map(([r, f]) => [r, f]),
-      color: SYMBOL_COLORS[symbol] ?? '#fff',
-    };
+    this.highlight = { cells: cells.map(([r, f]) => [r, f]), color: hex(SYMBOL_COLORS[symbol]) };
+    this.overlayDirty = true;
   }
 
   setLabels(labels: { reel: number; row: number; text: string }[]): void {
     this.labels = labels;
+    this.syncLabels();
+  }
+
+  private syncLabels(): void {
+    this.labels.forEach((l, i) => {
+      let t = this.labelPool[i];
+      if (!t) {
+        t = new Text({
+          text: '',
+          style: {
+            fontFamily: 'system-ui, sans-serif',
+            fontWeight: '800',
+            fontSize: 44,
+            fill: 0xffd32a,
+            stroke: { color: 0x000000, width: 7 },
+          },
+        });
+        t.anchor.set(0.5);
+        this.labelPool.push(t);
+        this.hud.addChild(t);
+      }
+      t.text = l.text;
+      t.position.set(l.reel * CELL + CELL / 2, l.row * CELL + CELL * 0.8);
+      t.visible = true;
+    });
+    for (let i = this.labels.length; i < this.labelPool.length; i++) {
+      const t = this.labelPool[i];
+      if (t) t.visible = false;
+    }
+  }
+
+  setWinMeter(text: string | null, tier = 'none'): void {
+    this.meter = text ? { text, tier } : null;
+    this.meterText.text = text ?? '';
+    this.meterText.visible = !!text;
+    this.meterBar.clear();
+    if (text) this.meterBar.rect(0, 0, WORLD, 120).fill({ color: 0x050814, alpha: 0.8 });
+  }
+
+  setBanner(text: string | null, sub = ''): void {
+    this.bannerBg.clear();
+    this.bannerTitle.text = text ?? '';
+    this.bannerSub.text = sub;
+    this.bannerTitle.visible = !!text;
+    this.bannerSub.visible = !!text;
+    if (text) this.bannerBg.rect(0, 350, WORLD, 300).fill({ color: 0x050814, alpha: 0.72 });
+  }
+
+  shake(amplitude: number): void {
+    if (this.reducedMotion()) return;
+    this.shakeAmp = Math.max(this.shakeAmp, amplitude * this.cfg.shakeScale * 2);
+  }
+
+  flash(): void {
+    if (!this.reducedMotion()) this.fx.flash(0xffffff, 0.4, 0.45);
   }
 
   /** Estallido de monedas/confeti. `rain`: lluvia desde arriba (premios grandes). */
   celebrate(intensity: number, rain = false): void {
     if (this.reducedMotion()) return;
-    const colors = ['#ffd32a', '#ff9f43', '#48dbfb', '#e056fd', '#2ed573'];
-    const n = Math.round(40 * intensity);
-    for (let i = 0; i < n; i++) {
-      // aleatoriedad solo visual, no afecta al juego
-      const coin = i % 3 === 0;
-      this.particles.push(
-        rain
-          ? {
-              x: Math.random() * this.size,
-              y: -10 - Math.random() * this.size * 0.4,
-              vx: (Math.random() - 0.5) * 120,
-              vy: 120 + Math.random() * 260,
-              life: 2 + Math.random() * 1.5,
-              color: coin ? '#ffd32a' : (colors[i % colors.length] ?? '#fff'),
-              coin,
-            }
-          : {
-              x: this.size / 2,
-              y: this.size / 2,
-              vx: (Math.random() - 0.5) * 700,
-              vy: -Math.random() * 520,
-              life: 1 + Math.random(),
-              color: coin ? '#ffd32a' : (colors[i % colors.length] ?? '#fff'),
-              coin,
-            },
-      );
+    const colors = [0xffd32a, 0xff9f43, 0x48dbfb, 0xe056fd, 0x2ed573];
+    this.fx.burst({
+      x: WORLD / 2,
+      y: WORLD / 2,
+      count: Math.round(50 * intensity),
+      colors,
+      kind: 'spark',
+      speed: [250, 900],
+      life: [0.6, 1.4],
+      size: [0.25, 0.7],
+      gravity: 500,
+      drag: 0.8,
+    });
+    this.fx.burst({
+      x: WORLD / 2,
+      y: WORLD / 2,
+      count: Math.round(20 * intensity),
+      colors: [0xffd32a],
+      kind: 'coin',
+      speed: [250, 800],
+      angle: -Math.PI / 2,
+      spread: 2.2,
+      life: [1.2, 2.2],
+      size: [0.3, 0.5],
+      gravity: 900,
+    });
+    if (intensity >= 2) {
+      this.fx.shockwave(WORLD / 2, WORLD / 2, 0xffd32a, 1100, 0.9);
+      this.fx.lightBurst(WORLD / 2, WORLD / 2, 0xfff3a0, 900, 1.1);
     }
-    if (intensity >= 2) this.rings.push({ r: 0, life: 1 });
+    if (rain) this.fx.coinRain(Math.round(30 * intensity));
   }
 
-  /** Estado actual para mostrar el resultado sin animación. */
-  showStage(stage: StageResult): void {
-    this.stopAll();
-    this.setGrid(stage.grid);
+  private drawOverlay(): void {
+    const g = this.overlay;
+    g.clear();
+    for (const st of this.stacks) {
+      const top = Math.max(0, st.top);
+      const bottom = Math.min(ROWS - 1, st.bottom);
+      if (bottom < top) continue;
+      g.roundRect(
+        st.reel * CELL + 4,
+        top * CELL + 4,
+        CELL - 8,
+        (bottom - top + 1) * CELL - 8,
+        10,
+      ).stroke({ width: 6, color: 0xe056fd });
+    }
+    if (this.winCells) {
+      for (let r = 0; r < REELS; r++) {
+        for (let f = 0; f < ROWS; f++) {
+          if (!this.winCells.has(`${r},${f}`))
+            g.rect(r * CELL, f * CELL, CELL, CELL).fill({ color: 0x050814, alpha: 0.55 });
+        }
+      }
+      const glow = 0.6 + 0.4 * Math.sin(this.pulse * 8);
+      for (const key of this.winCells) {
+        const [r, f] = key.split(',').map(Number) as [number, number];
+        g.roundRect(r * CELL + 6, f * CELL + 6, CELL - 12, CELL - 12, 10).stroke({
+          width: 6,
+          color: 0xffd32a,
+          alpha: glow,
+        });
+      }
+    }
+    if (this.highlight) {
+      const { cells, color } = this.highlight;
+      cells.forEach(([r, f], i) => {
+        const x = r * CELL + CELL / 2;
+        const y = f * CELL + CELL / 2;
+        if (i === 0) g.moveTo(x, y);
+        else g.lineTo(x, y);
+      });
+      g.stroke({ width: 8, color, alpha: 0.95 });
+      for (const [r, f] of cells) {
+        g.roundRect(r * CELL + 6, f * CELL + 6, CELL - 12, CELL - 12, 10).stroke({
+          width: 6,
+          color,
+        });
+      }
+    }
+    const bigTier = this.meter && ['big', 'mega', 'max'].includes(this.meter.tier);
+    const k = bigTier && !this.reducedMotion() ? 1 + Math.sin(this.pulse * 12) * 0.04 : 1;
+    this.meterText.scale.set(k);
   }
+
+  destroy(): void {
+    this.anim.clear();
+    this.fx.clear();
+    this.bus.clear();
+    this.app.destroy(false, { children: true });
+  }
+}
+
+function j0(p: number): number {
+  return Math.floor(p) - 1;
 }

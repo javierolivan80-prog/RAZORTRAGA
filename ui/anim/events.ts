@@ -1,0 +1,47 @@
+/**
+ * Eventos de presentación: contrato entre el presentador (que conoce el resultado del motor) y los directores de
+ * FX y audio. Así los efectos y el sonido se disparan desde el mismo evento, en el mismo fotograma, y el código de
+ * efectos no se mezcla con la lógica de premios.
+ */
+export type PresentationEvent =
+  | { type: 'spinStart'; reels: number }
+  | { type: 'reelAccelerated'; reel: number }
+  | { type: 'reelStop'; reel: number; symbols: readonly string[] }
+  | { type: 'allReelsStopped' }
+  | { type: 'celebrate'; tier: 'win' | 'nice' | 'big' | 'mega' | 'max' };
+
+type Listener<E extends PresentationEvent> = (e: E) => void;
+
+export class EventBus {
+  private listeners = new Map<string, Set<Listener<never>>>();
+
+  on<T extends PresentationEvent['type']>(
+    type: T,
+    fn: Listener<Extract<PresentationEvent, { type: T }>>,
+  ): () => void {
+    let set = this.listeners.get(type);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(type, set);
+    }
+    set.add(fn);
+    return () => {
+      set.delete(fn);
+    };
+  }
+
+  emit(e: PresentationEvent): void {
+    const set = this.listeners.get(e.type);
+    if (!set) return;
+    for (const fn of [...set]) (fn as Listener<PresentationEvent>)(e);
+  }
+
+  /** Elimina todos los suscriptores (limpieza). */
+  clear(): void {
+    this.listeners.clear();
+  }
+
+  count(type: PresentationEvent['type']): number {
+    return this.listeners.get(type)?.size ?? 0;
+  }
+}
