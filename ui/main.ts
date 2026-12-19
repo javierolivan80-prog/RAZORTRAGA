@@ -31,7 +31,14 @@ import {
   startAutoplay,
   stepBet,
   stopAutoplay,
-  winTier,
+  celebrationRank,
+  celebrationTier,
+  countUpMs,
+  formatDuration,
+  reminderDue,
+  resultMessage,
+  REMINDER_INTERVAL_MS,
+  type Celebration,
   type AutoplaySettings,
   type AutoplayState,
 } from './logic.ts';
@@ -70,6 +77,10 @@ let speedFactor = baseSpeed;
 let displayedBalance = session.balance;
 let autoplay: AutoplayState | null = null;
 let roundCounter = 0;
+const sessionStart = Date.now();
+const reminderMs =
+  params.get('reminder') !== null ? Number(params.get('reminder')) * 1000 : REMINDER_INTERVAL_MS;
+let remindersShown = 0;
 let lastResult: RoundResult | null = null;
 
 const bet = (): number => GAME_CONFIG.bet.levels[betIndex] ?? 100;
@@ -116,6 +127,7 @@ function renderSessionStats(): void {
   const rtp = s.totalStaked > 0 ? (s.totalWon / s.totalStaked) * 100 : 0;
   const rows: [string, string][] = [
     ['Rondas', String(s.rounds)],
+    ['Tiempo de sesión', formatDuration(Date.now() - sessionStart)],
     ['Recargas ficticias', formatCredits(snap.topUps)],
     ['Apostado', formatCredits(s.totalStaked)],
     ['Ganado', formatCredits(s.totalWon)],
@@ -199,6 +211,11 @@ async function animateStage(
     audio.play('win');
     await wait(500);
   }
+  const winCells: [number, number][] = [
+    ...stage.lineWins.flatMap((l) => l.positions.map(([r, f]) => [r, f] as [number, number])),
+    ...stage.instantWins.map((w) => [w.reel, w.row] as [number, number]),
+  ];
+  if (winCells.length) view.setWinCells(winCells);
   const lines = stage.lineWins;
   const maxShow = speedFactor < 0.5 ? 0 : 6;
   for (const lw of lines.slice(0, maxShow)) {
@@ -211,6 +228,7 @@ async function animateStage(
   if (stage.winCx > 0) {
     winSoFar.cx += stage.winCx;
     $('hud-win').textContent = formatCredits((winSoFar.cx * betMc) / 100);
+    view.setWinMeter(`TOTAL ${formatCredits((winSoFar.cx * betMc) / 100)}`);
     if (lines.length) audio.play('win');
   }
 }
@@ -221,6 +239,7 @@ async function present(r: RoundResult): Promise<void> {
   $('hud-win').textContent = formatCredits(0);
   $('hud-mult').textContent = '—';
   $('hud-bonus').textContent = '—';
+  view.setWinMeter(null);
   if (r.base) await animateStage(r.base, winSoFar, betMc);
   if (r.bonus) {
     const b = r.bonus;
@@ -247,21 +266,59 @@ async function present(r: RoundResult): Promise<void> {
     }
     view.setStacks([]);
   }
-  $('hud-win').textContent = formatCredits(r.totalWin);
-  const tier = winTier(r.totalWinCx / 100);
-  if (tier === 'big' || tier === 'mega' || tier === 'max') {
-    const text =
-      tier === 'max' ? '¡PREMIO MÁXIMO!' : tier === 'mega' ? '¡MEGA PREMIO!' : '¡GRAN PREMIO!';
-    view.setBanner(text, `${formatCredits(r.totalWin)} créditos ficticios`);
-    view.celebrate(tier === 'big' ? 1 : 3);
-    audio.play('bigWin');
-    await wait(1600);
-    view.setBanner(null);
+  const tier = celebrationTier(r.totalWin, r.stake, r.capped);
+  await celebrate(r, tier);
+  if (r.capped) {
+    setMessage(
+      `Premio máximo de ${GAME_CONFIG.maxWinX.toLocaleString('es-ES')}x alcanzado. ${resultMessage(r.totalWin, r.stake)}`,
+    );
+  } else {
+    setMessage(resultMessage(r.totalWin, r.stake));
   }
-  if (r.capped)
-    setMessage(`Premio máximo de ${GAME_CONFIG.maxWinX.toLocaleString('es-ES')}x alcanzado.`);
-  else if (r.totalWin > 0) setMessage(`Premio: ${formatCredits(r.totalWin)} créditos ficticios.`);
-  else setMessage('Sin premio esta vez.');
+}
+
+const TITLES: Readonly<Record<Exclude<Celebration, 'none'>, string>> = {
+  win: '¡PREMIO!',
+  nice: '¡BUEN PREMIO!',
+  big: '¡GRAN PREMIO!',
+  mega: '¡MEGA PREMIO!',
+  max: '¡PREMIO MÁXIMO!',
+};
+
+/**
+ * Celebración proporcional al premio NETO (frente al coste). Sin fanfarria si no hay ganancia neta.
+ * Todo es presentación: el importe ya lo decidió el motor.
+ */
+async function celebrate(r: RoundResult, tier: Celebration): Promise<void> {
+  const total = r.totalWin;
+  const hud = $('hud-win');
+  if (tier === 'none') {
+    hud.textContent = formatCredits(total);
+    if (total > 0) view.setWinMeter(`TOTAL ${formatCredits(total)}`);
+    return;
+  }
+  const rank = celebrationRank(tier);
+  audio.play(rank >= 4 ? 'jackpot' : rank >= 2 ? 'bigWin' : 'win');
+  view.celebrate(rank, rank >= 3);
+  view.shake([0, 4, 8, 14, 20, 26][rank] ?? 0);
+  if (rank >= 3) view.setBanner(TITLES[tier], '');
+  const steps = 40;
+  const dur = countUpMs(tier);
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const eased = 1 - Math.pow(1 - t, 3);
+    const v = Math.round(total * eased);
+    hud.textContent = formatCredits(v);
+    view.setWinMeter(`TOTAL ${formatCredits(v)}`, tier);
+    if (rank >= 3) view.setBanner(TITLES[tier], `${formatCredits(v)} créditos ficticios`);
+    if (i % 2 === 0) audio.play('tick');
+    await wait(dur / steps);
+  }
+  hud.textContent = formatCredits(total);
+  view.setWinMeter(`TOTAL ${formatCredits(total)}`, tier);
+  if (rank >= 3) view.setBanner(TITLES[tier], `${formatCredits(total)} créditos ficticios`);
+  await wait(rank >= 3 ? 1200 : 300);
+  view.setBanner(null);
 }
 
 async function runRound(mode: RoundMode): Promise<boolean> {
@@ -293,10 +350,22 @@ async function runRound(mode: RoundMode): Promise<boolean> {
     addHistory(result);
     renderSessionStats();
     renderControls();
+    checkReminder();
     $('dbg-last').textContent = JSON.stringify(result, null, 1).slice(0, 20000);
     $('dbg-fps').textContent = view.fps > 0 ? view.fps.toFixed(0) : '—';
   }
   return true;
+}
+
+function checkReminder(): void {
+  const elapsed = Date.now() - sessionStart;
+  if (!reminderDue(elapsed, remindersShown, reminderMs)) return;
+  remindersShown = Math.floor(elapsed / reminderMs);
+  const st = session.snapshot();
+  const net = st.stats.totalWon - st.stats.totalStaked;
+  const el = $('reminder');
+  el.hidden = false;
+  el.textContent = `Llevas ${formatDuration(elapsed)} jugando. Resultado neto de la sesión: ${formatCredits(net)} créditos ficticios. Recuerda que el juego no es una forma de ganar dinero; haz pausas.`;
 }
 
 // ------------------------------------------------------------------ autoplay

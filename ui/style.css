@@ -154,6 +154,13 @@ summary {
 .hud strong {
   color: var(--text);
 }
+.reminder {
+  background: #4a3500;
+  border: 1px solid #ffb300;
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem;
+  margin: 0.5rem 0;
+}
 .message {
   min-height: 1.5em;
   font-weight: 600;

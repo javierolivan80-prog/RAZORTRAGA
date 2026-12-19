@@ -111,6 +111,11 @@ máximo 10 000x alcanzado. Detalle en `docs/CALIBRATION.md`.
 
 `?seed=N` (RNG con semilla), `?balance=C` (saldo inicial en créditos; por defecto 10). Recarga de 10 créditos: clic en el título "Nebula Rift", `?speed=0` (sin esperas), `?motion=reduce`.
 
+## Sensación de premio y diseño responsable
+
+Ver `docs/DOPAMINE.md`: conteo animado, resaltado de celdas ganadoras, 5 niveles de celebración, y por qué
+**no** se celebran las rondas en las que se gana menos de lo apostado.
+
 ## Aviso
 
 Créditos ficticios. Solo +18. Sin dinero real, sin pagos, sin conexión a casinos. Si el juego deja

@@ -72,3 +72,66 @@ export function winTier(winX: number): 'none' | 'win' | 'big' | 'mega' | 'max' {
   if (winX >= 20) return 'big';
   return 'win';
 }
+
+export type Celebration = 'none' | 'win' | 'nice' | 'big' | 'mega' | 'max';
+
+const RANK: Readonly<Record<Celebration, number>> = {
+  none: 0,
+  win: 1,
+  nice: 2,
+  big: 3,
+  mega: 4,
+  max: 5,
+};
+export const celebrationRank = (c: Celebration): number => RANK[c];
+
+/**
+ * Nivel de celebración según el premio RELATIVO AL COSTE de la ronda (no a la apuesta base).
+ * Diseño honesto: un premio igual o inferior a lo apostado NO se celebra (evita "pérdidas disfrazadas de premio").
+ */
+export function celebrationTier(winMc: number, stakeMc: number, capped: boolean): Celebration {
+  if (capped) return 'max';
+  if (stakeMc <= 0 || winMc <= stakeMc) return 'none';
+  const x = winMc / stakeMc;
+  if (x >= 1000) return 'max';
+  if (x >= 100) return 'mega';
+  if (x >= 20) return 'big';
+  if (x >= 5) return 'nice';
+  return 'win';
+}
+
+/** Duración del conteo animado del premio (ms). */
+export function countUpMs(tier: Celebration): number {
+  return { none: 0, win: 700, nice: 1400, big: 2400, mega: 3600, max: 5000 }[tier];
+}
+
+/** Mensaje de resultado veraz: siempre indica el resultado neto frente al coste. */
+export function resultMessage(winMc: number, stakeMc: number): string {
+  if (winMc <= 0) return 'Sin premio esta vez.';
+  if (winMc < stakeMc) {
+    return `Recuperas ${formatCredits(winMc)} de ${formatCredits(stakeMc)} apostados (pérdida neta ${formatCredits(stakeMc - winMc)}).`;
+  }
+  if (winMc === stakeMc) return 'Recuperas exactamente lo apostado.';
+  return `Premio: ${formatCredits(winMc)} (ganancia neta ${formatCredits(winMc - stakeMc)}).`;
+}
+
+export const REMINDER_INTERVAL_MS = 30 * 60 * 1000;
+
+/** ¿Toca mostrar el recordatorio de tiempo y resultado de la sesión? */
+export function reminderDue(
+  elapsedMs: number,
+  shownCount: number,
+  intervalMs = REMINDER_INTERVAL_MS,
+): boolean {
+  return elapsedMs >= (shownCount + 1) * intervalMs;
+}
+
+export function formatDuration(ms: number): string {
+  const total = Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  const mm = String(m).padStart(2, '0');
+  const ss = String(sec).padStart(2, '0');
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}

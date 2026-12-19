@@ -105,6 +105,57 @@ test('saldo inicial de 10 créditos ficticios y recarga escondida en el título'
   expect(errors).toEqual([]);
 });
 
+test('el mensaje de resultado es veraz: dice si hay pérdida neta (sin disfrazarla de premio)', async ({
+  page,
+}) => {
+  await open(page, 'seed=21&speed=0&balance=1000');
+  const seen = { none: 0, recover: 0, net: 0 };
+  for (let i = 0; i < 40; i++) {
+    await page.getByTestId('btn-spin').click();
+    await waitIdle(page);
+    const cells = await page.locator('#history-body tr').first().locator('td').allTextContents();
+    const stake = credits(cells[2] ?? '');
+    const win = credits(cells[3] ?? '');
+    const msg = (await page.getByTestId('message').textContent()) ?? '';
+    if (win === 0) {
+      seen.none++;
+      expect(msg).toContain('Sin premio');
+    } else if (win < stake) {
+      seen.recover++;
+      expect(msg).toContain('Recuperas');
+      expect(msg).toContain('pérdida neta');
+    } else if (win > stake) {
+      seen.net++;
+      expect(msg).toContain('ganancia neta');
+    }
+  }
+  expect(seen.none).toBeGreaterThan(0);
+  expect(seen.recover + seen.net).toBeGreaterThan(0);
+});
+
+test('compra de Free Spins: la celebración cuenta hasta el premio y deja el HUD exacto', async ({
+  page,
+}) => {
+  const errors = await open(page, 'seed=5&speed=0.05&balance=1000');
+  await page.getByTestId('buy-fs').click();
+  await waitIdle(page);
+  const cells = await page.locator('#history-body tr').first().locator('td').allTextContents();
+  await expect(page.getByTestId('hud-win')).toHaveText(cells[3] ?? '');
+  expect(errors).toEqual([]);
+});
+
+test('recordatorio de tiempo y resultado neto de la sesión', async ({ page }) => {
+  await open(page, 'seed=2&speed=0&balance=1000&reminder=1');
+  await expect(page.getByTestId('reminder')).toBeHidden();
+  await page.waitForTimeout(1200);
+  await page.getByTestId('btn-spin').click();
+  await waitIdle(page);
+  await expect(page.getByTestId('reminder')).toBeVisible();
+  await expect(page.getByTestId('reminder')).toContainText('Llevas');
+  await expect(page.getByTestId('reminder')).toContainText('Resultado neto de la sesión');
+  await expect(page.getByTestId('session-stats')).toContainText('Tiempo de sesión');
+});
+
 test('cambio de apuesta con límites', async ({ page }) => {
   await open(page);
   await expect(page.getByTestId('bet')).toHaveText('1,00');

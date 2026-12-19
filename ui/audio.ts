@@ -1,6 +1,16 @@
 /** Sonido 100 % sintetizado con Web Audio API (sin muestras externas). */
 export type Sfx =
-  'spin' | 'stop' | 'reveal' | 'win' | 'bigWin' | 'bonus' | 'nudge' | 'error' | 'click';
+  | 'spin'
+  | 'stop'
+  | 'reveal'
+  | 'win'
+  | 'bigWin'
+  | 'bonus'
+  | 'nudge'
+  | 'error'
+  | 'click'
+  | 'tick'
+  | 'jackpot';
 
 export class SynthAudio {
   private ctx: AudioContext | null = null;
@@ -105,6 +115,16 @@ export class SynthAudio {
           this.tone(f, i * 0.12, 0.6, 'sawtooth', 0.12);
         });
         this.noise(0.5, 0.8, 600, 0.15);
+        break;
+      case 'tick':
+        this.tone(1100 + Math.random() * 300, 0, 0.04, 'square', 0.08);
+        break;
+      case 'jackpot':
+        [523, 659, 784, 1047, 1319, 1568, 2093].forEach((f, i) => {
+          this.tone(f, i * 0.09, 0.7, 'square', 0.13);
+          this.tone(f / 2, i * 0.09, 0.7, 'sine', 0.22);
+        });
+        this.noise(0.1, 1.2, 4000, 0.12);
         break;
       case 'error':
         this.tone(200, 0, 0.18, 'square', 0.2);

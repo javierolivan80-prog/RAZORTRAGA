@@ -11,6 +11,7 @@ const ROWS = 5;
 interface Highlight {
   cells: [number, number][];
   color: string;
+  coin?: boolean;
 }
 
 interface Particle {
@@ -20,6 +21,7 @@ interface Particle {
   vy: number;
   life: number;
   color: string;
+  coin?: boolean;
 }
 
 export class ReelView {
@@ -47,6 +49,11 @@ export class ReelView {
   private banner: { text: string; sub: string } | null = null;
   private particles: Particle[] = [];
   private revealFlash = 0;
+  private winCells: Set<string> | null = null;
+  private meter: { text: string; tier: string } | null = null;
+  private shakeAmp = 0;
+  private pulse = 0;
+  private rings: { r: number; life: number }[] = [];
   private frameReq = 0;
   private lastFrame = 0;
   /** Medición de fps durante el giro (para la depuración). */
@@ -89,6 +96,13 @@ export class ReelView {
     }
     this.particles = this.particles.filter((p) => p.life > 0);
     this.revealFlash = Math.max(0, this.revealFlash - dt * 2);
+    this.shakeAmp = Math.max(0, this.shakeAmp - dt * 30);
+    this.pulse += dt;
+    for (const ring of this.rings) {
+      ring.r += dt * this.size * 0.9;
+      ring.life -= dt * 1.2;
+    }
+    this.rings = this.rings.filter((ring) => ring.life > 0);
     this.draw();
     this.frameReq = requestAnimationFrame(this.loop);
   };
@@ -98,6 +112,17 @@ export class ReelView {
   }
 
   private draw(): void {
+    const { ctx } = this;
+    ctx.save();
+    if (this.shakeAmp > 0.2) {
+      // efecto visual: no afecta al juego
+      ctx.translate((Math.random() - 0.5) * this.shakeAmp, (Math.random() - 0.5) * this.shakeAmp);
+    }
+    this.drawScene();
+    ctx.restore();
+  }
+
+  private drawScene(): void {
     const { ctx, size } = this;
     const cell = size / REELS;
     ctx.clearRect(0, 0, size, size);
@@ -124,6 +149,26 @@ export class ReelView {
           drawSymbol(ctx, this.grid[r]?.[f] ?? 'dust', x, y, cell);
         }
       }
+    }
+    if (this.winCells) {
+      for (let r = 0; r < REELS; r++) {
+        for (let f = 0; f < ROWS; f++) {
+          if (this.winCells.has(`${r},${f}`)) continue;
+          ctx.fillStyle = 'rgba(5,8,20,0.55)';
+          ctx.fillRect(r * cell, f * cell, cell, cell);
+        }
+      }
+      const glow = 0.6 + 0.4 * Math.sin(this.pulse * 8);
+      ctx.save();
+      ctx.shadowColor = '#ffd32a';
+      ctx.shadowBlur = 14 * glow;
+      ctx.strokeStyle = '#ffd32a';
+      ctx.lineWidth = 3;
+      for (const key of this.winCells) {
+        const [r, f] = key.split(',').map(Number) as [number, number];
+        ctx.strokeRect(r * cell + 3, f * cell + 3, cell - 6, cell - 6);
+      }
+      ctx.restore();
     }
     // Pilas de misterio (contorno)
     for (const st of this.stacks) {
@@ -169,9 +214,53 @@ export class ReelView {
     for (const p of this.particles) {
       ctx.globalAlpha = Math.min(1, p.life);
       ctx.fillStyle = p.color;
-      ctx.fillRect(p.x, p.y, 4, 4);
+      if (p.coin) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#a67c00';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      } else {
+        ctx.fillRect(p.x, p.y, 4, 4);
+      }
     }
     ctx.globalAlpha = 1;
+    for (const ring of this.rings) {
+      ctx.globalAlpha = Math.max(0, ring.life);
+      ctx.strokeStyle = '#ffd32a';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, ring.r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    if (this.meter) {
+      const bigTier = ['big', 'mega', 'max'].includes(this.meter.tier);
+      const scale = bigTier && !this.reducedMotion() ? 1 + Math.sin(this.pulse * 12) * 0.04 : 1;
+      const fontPx = Math.round(size * (bigTier ? 0.075 : 0.055));
+      ctx.fillStyle = 'rgba(5,8,20,0.8)';
+      ctx.fillRect(0, 0, size, size * 0.12);
+      ctx.save();
+      ctx.translate(size / 2, size * 0.06);
+      ctx.scale(scale, scale);
+      ctx.font = `bold ${fontPx}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#000';
+      ctx.strokeText(this.meter.text, 0, 0);
+      const g = ctx.createLinearGradient(0, -fontPx / 2, 0, fontPx / 2);
+      g.addColorStop(0, '#fff3a0');
+      g.addColorStop(1, bigTier ? '#ff7a00' : '#ffd32a');
+      ctx.fillStyle = g;
+      if (bigTier) {
+        ctx.shadowColor = '#ffb300';
+        ctx.shadowBlur = 18;
+      }
+      ctx.fillText(this.meter.text, 0, 0);
+      ctx.restore();
+    }
     if (this.banner) {
       ctx.fillStyle = 'rgba(5,8,20,0.72)';
       ctx.fillRect(0, size * 0.35, size, size * 0.3);
@@ -200,6 +289,19 @@ export class ReelView {
     this.highlight = null;
     this.labels = [];
     this.banner = null;
+    this.winCells = null;
+  }
+
+  setWinCells(cells: readonly (readonly [number, number])[]): void {
+    this.winCells = new Set(cells.map(([r, f]) => `${r},${f}`));
+  }
+
+  setWinMeter(text: string | null, tier = 'none'): void {
+    this.meter = text ? { text, tier } : null;
+  }
+
+  shake(amplitude: number): void {
+    if (!this.reducedMotion()) this.shakeAmp = amplitude;
   }
 
   setBanner(text: string | null, sub = ''): void {
@@ -235,19 +337,37 @@ export class ReelView {
     this.labels = labels;
   }
 
-  celebrate(intensity: number): void {
+  /** Estallido de monedas/confeti. `rain`: lluvia desde arriba (premios grandes). */
+  celebrate(intensity: number, rain = false): void {
     if (this.reducedMotion()) return;
     const colors = ['#ffd32a', '#ff9f43', '#48dbfb', '#e056fd', '#2ed573'];
-    for (let i = 0; i < 40 * intensity; i++) {
-      this.particles.push({
-        x: this.size / 2,
-        y: this.size / 2,
-        vx: (Math.random() - 0.5) * 600, // efecto visual, no afecta al juego
-        vy: -Math.random() * 500,
-        life: 1 + Math.random(),
-        color: colors[i % colors.length] ?? '#fff',
-      });
+    const n = Math.round(40 * intensity);
+    for (let i = 0; i < n; i++) {
+      // aleatoriedad solo visual, no afecta al juego
+      const coin = i % 3 === 0;
+      this.particles.push(
+        rain
+          ? {
+              x: Math.random() * this.size,
+              y: -10 - Math.random() * this.size * 0.4,
+              vx: (Math.random() - 0.5) * 120,
+              vy: 120 + Math.random() * 260,
+              life: 2 + Math.random() * 1.5,
+              color: coin ? '#ffd32a' : (colors[i % colors.length] ?? '#fff'),
+              coin,
+            }
+          : {
+              x: this.size / 2,
+              y: this.size / 2,
+              vx: (Math.random() - 0.5) * 700,
+              vy: -Math.random() * 520,
+              life: 1 + Math.random(),
+              color: coin ? '#ffd32a' : (colors[i % colors.length] ?? '#fff'),
+              coin,
+            },
+      );
     }
+    if (intensity >= 2) this.rings.push({ r: 0, life: 1 });
   }
 
   /** Estado actual para mostrar el resultado sin animación. */
