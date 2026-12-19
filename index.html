@@ -40,10 +40,19 @@
 
     <main class="layout">
       <section class="stage" aria-label="Rejilla de juego">
-        <div class="hud">
-          <span>Multiplicador: <strong id="hud-mult" data-testid="hud-mult">—</strong></span>
-          <span>Bonus: <strong id="hud-bonus" data-testid="hud-bonus">—</strong></span>
-          <span>Premio: <strong id="hud-win" data-testid="hud-win">0,00</strong></span>
+        <div class="hud" aria-label="Marcadores de la ronda">
+          <span class="pill pill-mult"
+            ><span class="pill-label">Multiplicador</span
+            ><strong id="hud-mult" data-testid="hud-mult">—</strong></span
+          >
+          <span class="pill pill-bonus"
+            ><span class="pill-label">Bonus</span
+            ><strong id="hud-bonus" data-testid="hud-bonus">—</strong></span
+          >
+          <span class="pill pill-win"
+            ><span class="pill-label">Premio</span
+            ><strong id="hud-win" data-testid="hud-win">0,00</strong></span
+          >
         </div>
         <canvas
           id="reels"
@@ -59,31 +68,57 @@
       </section>
 
       <section class="controls" aria-label="Controles">
-        <div class="balance">
-          Saldo: <strong id="balance" data-testid="balance">0,00</strong> créditos
+        <div class="balance-card">
+          <span class="meter-label">Saldo · créditos ficticios</span>
+          <span class="balance-row"
+            ><strong id="balance" data-testid="balance" class="balance-num">0,00</strong
+            ><span class="unit">créditos</span></span
+          >
         </div>
-        <div class="bet" role="group" aria-label="Apuesta">
-          <button type="button" id="bet-down" data-testid="bet-down" aria-label="Bajar apuesta">
+        <div class="bet-box" role="group" aria-label="Apuesta">
+          <button
+            type="button"
+            id="bet-down"
+            class="round-btn"
+            data-testid="bet-down"
+            aria-label="Bajar apuesta"
+          >
             −
           </button>
-          <span>Apuesta: <strong id="bet" data-testid="bet" aria-live="polite">1,00</strong></span>
-          <button type="button" id="bet-up" data-testid="bet-up" aria-label="Subir apuesta">
+          <div class="bet-center">
+            <span class="meter-label">Apuesta</span>
+            <strong id="bet" data-testid="bet" aria-live="polite">1,00</strong>
+          </div>
+          <button
+            type="button"
+            id="bet-up"
+            class="round-btn"
+            data-testid="bet-up"
+            aria-label="Subir apuesta"
+          >
             +
           </button>
         </div>
-        <label class="check">
-          <input type="checkbox" id="boost" data-testid="boost" />
-          Apuesta Boost (coste ×1,2, más dispersores) <span class="tag">PARCIAL</span>
-        </label>
-        <button type="button" id="btn-spin" class="spin" data-testid="btn-spin">Girar</button>
-        <div class="buy" role="group" aria-label="Compra de bonus">
-          <button type="button" id="buy-fs" data-testid="buy-fs">
-            Comprar Free Spins (<span id="cost-fs">100,00</span>)
-          </button>
-          <button type="button" id="buy-sfs" data-testid="buy-sfs">
-            Comprar Super Free Spins (<span id="cost-sfs">250,00</span>)
-          </button>
+        <div class="spin-wrap">
+          <button type="button" id="btn-spin" class="spin" data-testid="btn-spin">Girar</button>
         </div>
+        <label class="toggle">
+          <input type="checkbox" id="boost" data-testid="boost" class="switch" />
+          <span class="toggle-text"
+            ><strong>Apuesta Boost</strong>
+            <small>Coste ×1,2 · más dispersores <span class="tag">PARCIAL</span></small></span
+          >
+        </label>
+        <button
+          type="button"
+          id="btn-buy-menu"
+          class="buy-cta"
+          data-testid="btn-buy-menu"
+          aria-haspopup="dialog"
+        >
+          <span class="buy-cta-title">Comprar bonus</span>
+          <span class="buy-cta-sub">Free Spins · Super Free Spins</span>
+        </button>
 
         <fieldset class="autoplay">
           <legend>Autoplay</legend>
@@ -194,6 +229,51 @@
       </section>
     </main>
 
+    <dialog id="buy-menu" data-testid="buy-menu" class="buy-menu" aria-labelledby="buy-title">
+      <div class="dialog-head">
+        <h2 id="buy-title">Comprar bonus</h2>
+        <button type="button" id="btn-buy-close" data-testid="btn-buy-close" autofocus>
+          Cerrar
+        </button>
+      </div>
+      <p class="buy-balance">
+        Saldo: <strong id="buy-balance">0,00</strong> créditos ficticios · Apuesta
+        <strong id="buy-bet">1,00</strong>
+      </p>
+      <div class="buy-cards">
+        <article class="buy-card fs">
+          <h3>Free Spins</h3>
+          <p class="buy-mult">x2</p>
+          <ul>
+            <li>Multiplicador inicial x2, +2 en cada tirada</li>
+            <li>Dos pilas de nebulosas que bajan una fila por tirada</li>
+            <li>Las balizas alargan las pilas</li>
+          </ul>
+          <p class="buy-cost">
+            <span>100× la apuesta</span><strong><span id="cost-fs">100,00</span></strong>
+          </p>
+          <button type="button" id="buy-fs" data-testid="buy-fs" class="buy-btn">
+            Comprar Free Spins
+          </button>
+        </article>
+        <article class="buy-card sfs">
+          <h3>Super Free Spins</h3>
+          <p class="buy-mult">x10</p>
+          <ul>
+            <li>Multiplicador inicial x10, +2 en cada tirada</li>
+            <li>Rodillos propios del modo Super</li>
+            <li>El bonus más potente del juego</li>
+          </ul>
+          <p class="buy-cost">
+            <span>250× la apuesta</span><strong><span id="cost-sfs">250,00</span></strong>
+          </p>
+          <button type="button" id="buy-sfs" data-testid="buy-sfs" class="buy-btn">
+            Comprar Super Free Spins
+          </button>
+        </article>
+      </div>
+      <p class="note">Créditos ficticios. Solo +18. Sin dinero real ni premios reales.</p>
+    </dialog>
     <dialog id="paytable" data-testid="paytable" aria-labelledby="paytable-title">
       <div class="dialog-head">
         <h2 id="paytable-title">Tabla de pagos y reglas</h2>

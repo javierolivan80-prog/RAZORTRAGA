@@ -57,6 +57,10 @@ for (const t of [
   'stackExtend',
   'multiplierUp',
   'symbolsExit',
+  'bonusTitleLand',
+  'bonusLine',
+  'bonusBoom',
+  'countDone',
 ] as const) {
   view.bus.on(t, () => {
     events.push(t);
@@ -77,7 +81,7 @@ async function playSpin(name: string, plans = randomPlans()): Promise<void> {
 interface Entry {
   id: string;
   label: string;
-  group: 'group-reels' | 'group-fx' | 'group-seq' | 'group-sym';
+  group: 'group-reels' | 'group-fx' | 'group-seq' | 'group-sym' | 'group-bonus';
   run: () => Promise<void> | void;
 }
 
@@ -160,6 +164,76 @@ const entries: Entry[] = [
       await new Promise((r) => setTimeout(r, 700));
       view.skipSpin();
       await p;
+    },
+  },
+  {
+    id: 'bonus-intro',
+    label: 'Activación: Free Spins',
+    group: 'group-bonus',
+    run: async () => {
+      await view.seq.bonusIntro({
+        kicker: '¡BONUS ACTIVADO!',
+        title: 'FREE SPINS',
+        lines: [
+          'MULTIPLICADOR INICIAL  x2',
+          '+2 EN CADA TIRADA',
+          'LAS NEBULOSAS BAJAN UNA FILA POR TIRADA',
+        ],
+        accent: 0xe056fd,
+      });
+      runs++;
+      setStatus('bonus-intro: terminado');
+    },
+  },
+  {
+    id: 'bonus-intro-super',
+    label: 'Activación: Super Free Spins (compra)',
+    group: 'group-bonus',
+    run: async () => {
+      await view.seq.bonusIntro({
+        kicker: 'BONUS COMPRADO',
+        title: 'SUPER FREE SPINS',
+        lines: ['MULTIPLICADOR INICIAL  x10', '+2 EN CADA TIRADA'],
+        accent: 0xff4fa3,
+      });
+      runs++;
+      setStatus('bonus-intro-super: terminado');
+    },
+  },
+  {
+    id: 'bonus-hud',
+    label: 'Modo bonus: tirada + multiplicador',
+    group: 'group-bonus',
+    run: async () => {
+      view.setBonusMode(0xe056fd);
+      view.setMultiplierBadge(2);
+      for (let i = 1; i <= 3; i++) {
+        view.setSpinBadge(`TIRADA ${i}`);
+        await view.anim.wait(0.7).done;
+        if (i < 3) await view.seq.punchMultiplier(2 + i * 2);
+      }
+      view.setSpinBadge(null);
+      view.setMultiplierBadge(null);
+      view.setBonusMode(null);
+      runs++;
+      setStatus('bonus-hud: terminado');
+    },
+  },
+  {
+    id: 'bonus-outro',
+    label: 'Cierre del bonus: total',
+    group: 'group-bonus',
+    run: async () => {
+      await view.seq.bonusOutro({
+        title: 'TOTAL FREE SPINS',
+        total: 1234.5,
+        format: (x) => x.toFixed(2).replace('.', ','),
+        detail: '8 TIRADAS · MULTIPLICADOR FINAL x16',
+        accent: 0xe056fd,
+        celebrate: true,
+      });
+      runs++;
+      setStatus('bonus-outro: terminado');
     },
   },
   {

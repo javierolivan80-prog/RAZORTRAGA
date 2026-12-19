@@ -8,11 +8,12 @@
  *                    asentamiento; sube el multiplicador con golpe de luz.
  * Todo corre en el Animator (delta time) y emite eventos para que el audio se sincronice.
  */
-import { Container, Graphics, Text } from 'pixi.js';
+import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import type { MysteryStack } from '../engine/types.ts';
 import {
   backOut,
   bounceOutEase,
+  cubicOut,
   cubicIn,
   elasticOut,
   quadIn,
@@ -617,5 +618,286 @@ export class Sequences {
     }).done;
     node.scale.set(1);
     text.text = `x${value}`;
+  }
+
+  // ------------------------------------------------------------------ presentación del bonus
+  /**
+   * Tarjeta de activación del bonus: se oscurece la escena, giran rayos de luz, el título cae letra a letra
+   * con impacto, aparecen las reglas una a una y estalla un golpe final.
+   */
+  async bonusIntro(o: {
+    kicker: string;
+    title: string;
+    lines: readonly string[];
+    accent: number;
+  }): Promise<void> {
+    const v = this.v;
+    const a = v.anim;
+    const textStyle = {
+      fontFamily: 'system-ui, sans-serif',
+      fontWeight: '900' as const,
+      fill: 0xffd32a,
+      stroke: { color: 0x2a0a55, width: 16 },
+    };
+    const dim = new Graphics().rect(0, 0, WORLD, WORLD).fill({ color: 0x05020f, alpha: 0.88 });
+    dim.alpha = 0;
+    const rays = new Sprite(v.fxTextures.rays);
+    rays.anchor.set(0.5);
+    rays.position.set(WORLD / 2, 470);
+    rays.width = 1700;
+    rays.height = 1700;
+    rays.tint = o.accent;
+    rays.alpha = 0;
+    rays.blendMode = 'add';
+    const card = new Container();
+    v.effectLayer.addChild(dim, rays, card);
+
+    const kicker = new Text({
+      text: o.kicker,
+      style: { ...textStyle, fontSize: 50, fill: 0xffffff, stroke: { color: 0x2a0a55, width: 9 } },
+    });
+    kicker.anchor.set(0.5);
+    kicker.position.set(WORLD / 2, 290);
+    kicker.alpha = 0;
+    card.addChild(kicker);
+
+    // Título letra a letra.
+    const titleBox = new Container();
+    titleBox.position.set(WORLD / 2, 470);
+    const letters: Text[] = [];
+    let width = 0;
+    for (const ch of o.title) {
+      const t = new Text({
+        text: ch === ' ' ? '\u00a0' : ch,
+        style: { ...textStyle, fontSize: 150 },
+      });
+      t.anchor.set(0.5);
+      letters.push(t);
+      width += t.width + 6;
+    }
+    let cursor = -width / 2;
+    for (const t of letters) {
+      t.x = cursor + t.width / 2;
+      cursor += t.width + 6;
+      t.alpha = 0;
+      t.y = -520;
+      titleBox.addChild(t);
+    }
+    titleBox.scale.set(Math.min(1, 900 / width));
+    card.addChild(titleBox);
+
+    const lineTexts = o.lines.map((text, i) => {
+      const t = new Text({
+        text,
+        style: {
+          ...textStyle,
+          fontSize: 44,
+          fill: 0xffffff,
+          stroke: { color: 0x2a0a55, width: 8 },
+        },
+      });
+      t.anchor.set(0.5);
+      t.position.set(WORLD / 2, 640 + i * 68);
+      t.scale.set(0);
+      card.addChild(t);
+      return t;
+    });
+
+    v.bus.emit({ type: 'bonusBoom' });
+    v.shake(10);
+    await Promise.all([
+      a.tween({ target: dim, to: { alpha: 1 }, duration: 0.35 }).done,
+      a.tween({ target: rays, to: { alpha: 0.5 }, duration: 0.6 }).done,
+      a.tween({ target: kicker, to: { alpha: 1 }, duration: 0.4, delay: 0.15 }).done,
+    ]);
+    a.value({
+      from: 0,
+      to: 1,
+      duration: 9,
+      tag: 'rays',
+      onValue: (k) => {
+        rays.rotation = k * 4;
+      },
+    });
+
+    for (const [i, t] of letters.entries()) {
+      if (t.text.trim() === '') continue;
+      a.cue(i * 0.075, () => {
+        v.bus.emit({ type: 'bonusTitleLand', index: i, total: letters.length });
+        t.alpha = 1;
+        void a.tween({ target: t, to: { y: 0 }, duration: 0.42, ease: bounceOutEase });
+        a.cue(0.2, () => {
+          const wx = titleBox.x + t.x * titleBox.scale.x;
+          v.fx.burst({
+            x: wx,
+            y: 520,
+            count: 8,
+            colors: [0xffd32a, 0xffffff, o.accent],
+            kind: 'spark',
+            speed: [80, 300],
+            angle: -Math.PI / 2,
+            spread: 2.6,
+            life: [0.25, 0.6],
+            size: [0.12, 0.3],
+            gravity: 500,
+          });
+          v.shake(4);
+        });
+      });
+    }
+    await a.wait(letters.length * 0.075 + 0.65).done;
+
+    v.fx.shockwave(WORLD / 2, 470, o.accent, 1300, 0.9);
+    v.fx.lightBurst(WORLD / 2, 470, 0xfff3a0, 1100, 1.0);
+    v.fx.flash(0xffffff, 0.45, 0.5);
+    v.shake(26);
+    v.punch(0.1);
+    v.bus.emit({ type: 'bonusBoom' });
+
+    for (const [i, t] of lineTexts.entries()) {
+      v.bus.emit({ type: 'bonusLine', index: i });
+      v.fx.shockwave(WORLD / 2, t.y, o.accent, 500, 0.5);
+      await a.tween({ target: t.scale, to: { x: 1, y: 1 }, duration: 0.4, ease: backOut }).done;
+      await a.wait(0.35).done;
+    }
+    await a.wait(1.1).done;
+
+    await Promise.all([
+      a.tween({ target: card, to: { alpha: 0 }, duration: 0.4 }).done,
+      a.tween({ target: card.scale, to: { x: 1.12, y: 1.12 }, duration: 0.4, ease: quadIn }).done,
+      a.tween({ target: rays, to: { alpha: 0 }, duration: 0.4 }).done,
+      a.tween({ target: dim, to: { alpha: 0 }, duration: 0.5 }).done,
+    ]);
+    a.cancelTag('rays');
+    dim.destroy();
+    rays.destroy();
+    card.destroy({ children: true });
+  }
+
+  /** Cierre del bonus: contador del premio total que sube con tics, monedas y golpe final. */
+  async bonusOutro(o: {
+    title: string;
+    total: number;
+    format: (v: number) => string;
+    detail: string;
+    accent: number;
+    celebrate: boolean;
+  }): Promise<void> {
+    const v = this.v;
+    const a = v.anim;
+    const style = {
+      fontFamily: 'system-ui, sans-serif',
+      fontWeight: '900' as const,
+      fill: 0xffd32a,
+      stroke: { color: 0x2a0a55, width: 14 },
+    };
+    const dim = new Graphics().rect(0, 0, WORLD, WORLD).fill({ color: 0x05020f, alpha: 0.88 });
+    dim.alpha = 0;
+    const rays = new Sprite(v.fxTextures.rays);
+    rays.anchor.set(0.5);
+    rays.position.set(WORLD / 2, 500);
+    rays.width = 1700;
+    rays.height = 1700;
+    rays.tint = o.accent;
+    rays.alpha = 0;
+    rays.blendMode = 'add';
+    const card = new Container();
+    v.effectLayer.addChild(dim, rays, card);
+    const title = new Text({ text: o.title, style: { ...style, fontSize: 84, fill: 0xffffff } });
+    title.anchor.set(0.5);
+    title.position.set(WORLD / 2, 300);
+    title.scale.set(Math.min(1, 900 / title.width));
+    const counter = new Text({ text: o.format(0), style: { ...style, fontSize: 200 } });
+    counter.anchor.set(0.5);
+    counter.position.set(WORLD / 2, 500);
+    const detail = new Text({
+      text: o.detail,
+      style: { ...style, fontSize: 40, fill: 0xffffff, stroke: { color: 0x2a0a55, width: 7 } },
+    });
+    detail.anchor.set(0.5);
+    detail.position.set(WORLD / 2, 690);
+    card.addChild(title, counter, detail);
+    card.alpha = 0;
+
+    await Promise.all([
+      a.tween({ target: dim, to: { alpha: 1 }, duration: 0.35 }).done,
+      a.tween({ target: card, to: { alpha: 1 }, duration: 0.35 }).done,
+      a.tween({ target: rays, to: { alpha: o.celebrate ? 0.45 : 0.15 }, duration: 0.6 }).done,
+    ]);
+    a.value({
+      from: 0,
+      to: 1,
+      duration: 12,
+      tag: 'rays',
+      onValue: (k) => {
+        rays.rotation = k * 5;
+      },
+    });
+    v.bus.emit({ type: 'bonusBoom' });
+
+    if (o.total > 0) {
+      const dur = o.celebrate ? Math.min(4.2, 2 + Math.log10(1 + o.total) * 0.6) : 1.4;
+      let lastTick = 0;
+      let lastBurst = 0;
+      await a.value({
+        from: 0,
+        to: o.total,
+        duration: dur,
+        ease: cubicOut,
+        onValue: (x) => {
+          counter.text = o.format(x);
+          const frac = x / o.total;
+          counter.scale.set(1 + 0.08 * Math.sin(frac * 40) * (1 - frac));
+          const step = Math.floor(frac * 60);
+          if (step !== lastTick) {
+            lastTick = step;
+            v.bus.emit({ type: 'countTick' });
+          }
+          if (o.celebrate && frac - lastBurst > 0.05) {
+            lastBurst = frac;
+            v.fx.burst({
+              x: WORLD / 2,
+              y: 520,
+              count: 10,
+              colors: [0xffd32a, 0xfff3a0, o.accent],
+              kind: 'coin',
+              speed: [250, 650],
+              angle: -Math.PI / 2,
+              spread: 2.6,
+              life: [0.8, 1.4],
+              size: [0.25, 0.42],
+              gravity: 900,
+            });
+            v.shake(3);
+          }
+        },
+      }).done;
+      counter.text = o.format(o.total);
+      counter.scale.set(1);
+    }
+    v.bus.emit({ type: 'countDone', celebrate: o.celebrate && o.total > 0 });
+    if (o.celebrate && o.total > 0) {
+      v.fx.shockwave(WORLD / 2, 500, 0xffd32a, 1400, 1.0);
+      v.fx.lightBurst(WORLD / 2, 500, 0xfff3a0, 1200, 1.2);
+      v.fx.flash(0xffffff, 0.5, 0.6);
+      v.fx.coinRain(80);
+      v.shake(28);
+      v.punch(0.12);
+      counter.scale.set(1.4);
+      await a.tween({ target: counter.scale, to: { x: 1, y: 1 }, duration: 0.6, ease: elasticOut })
+        .done;
+      await a.wait(1.8).done;
+    } else {
+      await a.wait(1.2).done;
+    }
+    await Promise.all([
+      a.tween({ target: card, to: { alpha: 0 }, duration: 0.45 }).done,
+      a.tween({ target: rays, to: { alpha: 0 }, duration: 0.45 }).done,
+      a.tween({ target: dim, to: { alpha: 0 }, duration: 0.55 }).done,
+    ]);
+    a.cancelTag('rays');
+    dim.destroy();
+    rays.destroy();
+    card.destroy({ children: true });
   }
 }

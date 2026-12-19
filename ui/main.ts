@@ -99,6 +99,21 @@ view.bus.on('stackLand', () => {
 view.bus.on('stackExtend', () => {
   audio.play('bonus');
 });
+view.bus.on('bonusBoom', () => {
+  audio.play('land');
+});
+view.bus.on('bonusTitleLand', (e) => {
+  audio.play('hop', e.index);
+});
+view.bus.on('bonusLine', () => {
+  audio.play('flip');
+});
+view.bus.on('countTick', () => {
+  audio.play('tick');
+});
+view.bus.on('countDone', (e) => {
+  audio.play(e.celebrate ? 'jackpot' : 'click');
+});
 view.bus.on('multiplierUp', () => {
   audio.play('multi');
 });
@@ -135,6 +150,8 @@ function setMessage(text: string): void {
 function renderControls(): void {
   $('balance').textContent = formatCredits(displayedBalance);
   $('bet').textContent = formatCredits(bet());
+  $('buy-balance').textContent = formatCredits(displayedBalance);
+  $('buy-bet').textContent = formatCredits(bet());
   $('cost-fs').textContent = formatCredits(bet() * GAME_CONFIG.buyCost.FS);
   $('cost-sfs').textContent = formatCredits(bet() * GAME_CONFIG.buyCost.SFS);
   const autoRunning = autoplay?.running === true;
@@ -142,6 +159,7 @@ function renderControls(): void {
   $<HTMLButtonElement>('bet-down').disabled = lock || betIndex === 0;
   $<HTMLButtonElement>('bet-up').disabled = lock || betIndex === GAME_CONFIG.bet.levels.length - 1;
   $<HTMLInputElement>('boost').disabled = lock;
+  $<HTMLButtonElement>('btn-buy-menu').disabled = lock;
   $<HTMLButtonElement>('buy-fs').disabled = lock;
   $<HTMLButtonElement>('buy-sfs').disabled = lock;
   $<HTMLButtonElement>('btn-reset').disabled = lock;
@@ -323,14 +341,44 @@ async function present(r: RoundResult): Promise<void> {
   if (r.bonus) {
     const b = r.bonus;
     const title = b.kind === 'FS' ? 'FREE SPINS' : 'SUPER FREE SPINS';
-    view.setBanner(title, `Multiplicador inicial x${b.startMultiplier}`);
-    audio.play('bonus');
+    const accent = b.kind === 'FS' ? 0xe056fd : 0xff4fa3;
+    const step = GAME_CONFIG.bonus[b.kind].multiplierStep;
     setMessage(`¡${title}! Las nebulosas bajan una fila por tirada y el multiplicador sube.`);
     $('hud-bonus').textContent = b.kind;
-    await wait(1400);
-    view.setBanner(null);
+    if (animated()) {
+      // Dispersores que activan el bonus (no en compra directa): se iluminan antes de la tarjeta.
+      const scat = r.base?.scatters ?? [];
+      if (scat.length > 0 && r.base) {
+        const grid = r.base.grid;
+        view.playWin(
+          scat.map((c) => ({ reel: c.reel, row: c.row, id: grid[c.reel]?.[c.row] ?? c.symbol })),
+        );
+        audio.play('bonus');
+        view.shake(10);
+        view.fx.flash(0xffffff, 0.3, 0.5);
+        await wait(1500);
+        view.clearWin();
+      }
+      await view.seq.bonusIntro({
+        kicker: b.bought ? 'BONUS COMPRADO' : '¡BONUS ACTIVADO!',
+        title,
+        lines: [
+          `MULTIPLICADOR INICIAL  x${b.startMultiplier}`,
+          `+${step} EN CADA TIRADA`,
+          'LAS NEBULOSAS BAJAN UNA FILA POR TIRADA',
+        ],
+        accent,
+      });
+      view.setBonusMode(accent);
+    } else {
+      view.setBanner(title, `Multiplicador inicial x${b.startMultiplier}`);
+      audio.play('bonus');
+      await wait(1400);
+      view.setBanner(null);
+    }
     view.setMultiplierBadge(b.startMultiplier);
     for (const s of b.spins) {
+      view.setSpinBadge(`TIRADA ${s.index + 1}`, animated());
       view.setStacks(s.stacksBefore);
       view.setMultiplierBadge(s.multiplier);
       $('hud-mult').textContent = `x${s.multiplier}`;
@@ -357,6 +405,19 @@ async function present(r: RoundResult): Promise<void> {
     }
     view.setStacks([]);
     view.setMultiplierBadge(null);
+    view.setSpinBadge(null);
+    if (animated()) {
+      const bonusTotal = Math.min(r.totalWin, (b.winCx * betMc) / 100);
+      await view.seq.bonusOutro({
+        title: `TOTAL ${title}`,
+        total: bonusTotal,
+        format: (x) => formatCredits(x),
+        detail: `${b.spins.length} TIRADAS · MULTIPLICADOR FINAL x${b.endMultiplier}`,
+        accent,
+        celebrate: celebrationTier(r.totalWin, r.stake, r.capped) !== 'none',
+      });
+    }
+    view.setBonusMode(null);
     const lastSpin = b.spins.at(-1);
     if (lastSpin) view.setGrid(lastSpin.grid);
   }
@@ -611,10 +672,21 @@ function bind(): void {
   $('btn-spin').addEventListener('click', () => {
     void runRound('spin');
   });
+  const buyMenu = $<HTMLDialogElement>('buy-menu');
+  $('btn-buy-menu').addEventListener('click', () => {
+    renderControls();
+    audio.play('click');
+    buyMenu.showModal();
+  });
+  $('btn-buy-close').addEventListener('click', () => {
+    buyMenu.close();
+  });
   $('buy-fs').addEventListener('click', () => {
+    buyMenu.close();
     void runRound('buyFS');
   });
   $('buy-sfs').addEventListener('click', () => {
+    buyMenu.close();
     void runRound('buySFS');
   });
   $('bet-down').addEventListener('click', () => {
@@ -671,7 +743,7 @@ function bind(): void {
     if (e.code !== 'Space' || e.repeat) return;
     const t = e.target as HTMLElement | null;
     if (t && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'SUMMARY'].includes(t.tagName)) return;
-    if (dialog.open || autoplay?.running) return;
+    if (dialog.open || buyMenu.open || autoplay?.running) return;
     e.preventDefault();
     void runRound('spin');
   });

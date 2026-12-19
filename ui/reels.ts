@@ -82,6 +82,9 @@ export class ReelView {
   /** Capa para secuencias (ruletas, volteos…): sobre los rodillos, bajo las partículas. */
   readonly effectLayer = new Container();
   readonly seq: Sequences;
+  private readonly bonusTint = new Graphics();
+  private readonly spinBadge = new Container();
+  private readonly spinBadgeText: Text;
   private readonly stackBack = new Graphics();
   /** Capa de símbolos "actores" con animación de premio (sobre el oscurecido de no premiados). */
   readonly actorLayer = new Container();
@@ -153,6 +156,8 @@ export class ReelView {
     this.bannerSub.anchor.set(0.5);
     this.badgeText = new Text({ text: '', style: { ...style, fontSize: 52 } });
     this.badgeText.anchor.set(0.5);
+    this.spinBadgeText = new Text({ text: '', style: { ...style, fontSize: 40 } });
+    this.spinBadgeText.anchor.set(0.5);
   }
 
   static async create(
@@ -226,7 +231,11 @@ export class ReelView {
     const stackMask = new Graphics().rect(0, 0, WORLD, WORLD).fill(0xffffff);
     this.stackLayer.mask = stackMask;
     this.stackLayer.addChild(this.stackBack);
+    this.bonusTint.rect(0, 0, WORLD, WORLD).fill(0xffffff);
+    this.bonusTint.alpha = 0;
+    this.bonusTint.blendMode = 'add';
     world.addChild(
+      this.bonusTint,
       this.stackLayer,
       stackMask,
       vignette,
@@ -242,6 +251,15 @@ export class ReelView {
     this.badge.position.set(WORLD - 90, 60);
     this.badge.visible = false;
     this.hud.addChild(this.badge);
+    const sb = new Graphics()
+      .roundRect(-115, -34, 230, 68, 16)
+      .fill({ color: 0x2a0f55, alpha: 0.92 })
+      .roundRect(-115, -34, 230, 68, 16)
+      .stroke({ width: 5, color: 0xffd32a });
+    this.spinBadge.addChild(sb, this.spinBadgeText);
+    this.spinBadge.position.set(135, 60);
+    this.spinBadge.visible = false;
+    this.hud.addChild(this.spinBadge);
     this.hud.addChild(
       this.meterBar,
       this.meterText,
@@ -720,6 +738,38 @@ export class ReelView {
     );
     this.shake(6);
     this.hiddenCells = [];
+  }
+
+  get fxTextures(): FxTextures {
+    return this.fxTex;
+  }
+
+  /** Tinte de ambiente durante el bonus (`null` lo apaga con un fundido). */
+  setBonusMode(color: number | null): void {
+    if (color !== null) this.bonusTint.tint = color;
+    void this.anim.tween({
+      target: this.bonusTint,
+      to: { alpha: color === null ? 0 : 0.16 },
+      duration: 0.9,
+      tag: 'bonusTint',
+    });
+  }
+
+  /** Contador de tirada del bonus (esquina superior izquierda); `null` lo oculta. */
+  setSpinBadge(text: string | null, punch = true): void {
+    this.spinBadge.visible = text !== null;
+    if (text === null) return;
+    this.spinBadgeText.text = text;
+    if (punch && !this.reducedMotion()) {
+      this.spinBadge.scale.set(1.5);
+      void this.anim.tween({
+        target: this.spinBadge.scale,
+        to: { x: 1, y: 1 },
+        duration: 0.5,
+        ease: backOut,
+        tag: 'spinBadge',
+      });
+    }
   }
 
   /** Marca de multiplicador del bonus (círculo con "x4"). `null` lo oculta. */

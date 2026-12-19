@@ -11,6 +11,8 @@ const COVERED_CONTROLS = [
   'bet-up',
   'boost',
   'btn-spin',
+  'btn-buy-menu',
+  'btn-buy-close',
   'buy-fs',
   'buy-sfs',
   'auto-spins',
@@ -24,6 +26,12 @@ const COVERED_CONTROLS = [
   'sim-seed',
   'btn-sim',
 ];
+
+async function buy(page: Page, id: 'buy-fs' | 'buy-sfs'): Promise<void> {
+  await page.getByTestId('btn-buy-menu').click();
+  await expect(page.getByTestId('buy-menu')).toBeVisible();
+  await page.getByTestId(id).click();
+}
 
 const credits = (s: string): number => Number(s.replace(/\./g, '').replace(',', '.'));
 
@@ -39,7 +47,7 @@ async function open(page: Page, query = 'seed=42&speed=0&balance=1000'): Promise
 }
 
 async function waitIdle(page: Page): Promise<void> {
-  await expect(page.getByTestId('btn-spin')).toHaveText('Girar', { timeout: 30_000 });
+  await expect(page.getByTestId('btn-spin')).toHaveText('Girar', { timeout: 120_000 });
 }
 
 async function balance(page: Page): Promise<number> {
@@ -138,8 +146,9 @@ test('el mensaje de resultado es veraz: dice si hay pérdida neta (sin disfrazar
 test('compra de Free Spins: la celebración cuenta hasta el premio y deja el HUD exacto', async ({
   page,
 }) => {
+  test.setTimeout(240_000);
   const errors = await open(page, 'seed=5&speed=0.05&balance=1000');
-  await page.getByTestId('buy-fs').click();
+  await buy(page, 'buy-fs');
   await waitIdle(page);
   const cells = await page.locator('#history-body tr').first().locator('td').allTextContents();
   await expect(page.getByTestId('hud-win')).toHaveText(cells[3] ?? '');
@@ -241,7 +250,7 @@ test('tabla de pagos accesible en reposo y durante un giro; se cierra con botón
   await page.getByTestId('btn-paytable-close').click();
   await expect(page.getByTestId('paytable')).toBeHidden();
   // Durante un giro
-  await page.getByTestId('buy-fs').click();
+  await buy(page, 'buy-fs');
   await expect(page.getByTestId('btn-spin')).toHaveText('Acelerar');
   await page.getByTestId('btn-paytable').click();
   await expect(page.getByTestId('paytable')).toBeVisible();
@@ -260,9 +269,9 @@ test('historial: más reciente primero, con tipo de ronda y bonus', async ({ pag
   await page.getByTestId('btn-spin').click();
   await waitIdle(page);
   await page.getByTestId('boost').uncheck();
-  await page.getByTestId('buy-fs').click();
+  await buy(page, 'buy-fs');
   await waitIdle(page);
-  await page.getByTestId('buy-sfs').click();
+  await buy(page, 'buy-sfs');
   await waitIdle(page);
   const rows = page.locator('#history-body tr');
   await expect(rows).toHaveCount(4);
@@ -282,7 +291,7 @@ test('saldo insuficiente: no cobra ni gira y lo explica', async ({ page }) => {
   await expect(page.getByTestId('message')).toContainText('Saldo insuficiente');
   await expect(page.getByTestId('balance')).toHaveText('0,50');
   await expect(page.locator('#history-body tr')).toHaveCount(0);
-  await page.getByTestId('buy-sfs').click();
+  await buy(page, 'buy-sfs');
   await expect(page.getByTestId('message')).toContainText('Saldo insuficiente');
   // Bajar la apuesta sí permite girar
   for (let i = 0; i < 3; i++) await page.getByTestId('bet-down').click();
@@ -297,7 +306,7 @@ test('saldo insuficiente: no cobra ni gira y lo explica', async ({ page }) => {
 
 test('reinicio de créditos ficticios', async ({ page }) => {
   await open(page);
-  await page.getByTestId('buy-fs').click();
+  await buy(page, 'buy-fs');
   await waitIdle(page);
   await expect(page.getByTestId('balance')).not.toHaveText('1.000,00');
   await page.getByTestId('btn-reset').click();
@@ -361,7 +370,7 @@ test('Free Spins con todas las secuencias animadas (revelado, monedas, ruletas, 
   test.setTimeout(240_000);
   const errors = await open(page, 'seed=7&speed=0.12&balance=1000');
   const before = await balance(page);
-  await page.getByTestId('buy-fs').click();
+  await buy(page, 'buy-fs');
   await waitIdle(page);
   const cells = await page.locator('#history-body tr').first().locator('td').allTextContents();
   const stake = credits(cells[2] ?? '');
@@ -369,6 +378,27 @@ test('Free Spins con todas las secuencias animadas (revelado, monedas, ruletas, 
   expect(stake).toBe(100);
   expect(await balance(page)).toBeCloseTo(before - stake + win, 2);
   expect(errors).toEqual([]);
+});
+
+test('menú de compra: tarjetas con coste, se cierra y compra con un clic', async ({ page }) => {
+  await open(page, 'seed=5&speed=0&balance=1000');
+  await page.getByTestId('btn-buy-menu').click();
+  const menu = page.getByTestId('buy-menu');
+  await expect(menu).toBeVisible();
+  await expect(menu).toContainText('Free Spins');
+  await expect(menu).toContainText('Super Free Spins');
+  await expect(menu).toContainText('100,00');
+  await expect(menu).toContainText('250,00');
+  await page.getByTestId('btn-buy-close').click();
+  await expect(menu).toBeHidden();
+  await page.getByTestId('btn-buy-menu').click();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await buy(page, 'buy-sfs');
+  await waitIdle(page);
+  await expect(page.locator('#history-body tr').first().locator('td').nth(1)).toHaveText(
+    'Compra SFS',
+  );
 });
 
 test('calidad gráfica: se puede cambiar, se recuerda y el juego sigue girando', async ({

@@ -327,3 +327,32 @@ test.describe('galería: símbolos', () => {
     });
   });
 });
+
+test.describe('galería: bonus', () => {
+  test('activación, modo bonus y cierre: terminan, se repiten y no dejan nada vivo', async ({
+    page,
+  }) => {
+    test.setTimeout(300_000);
+    const errors = await open(page);
+    await page.getByTestId('g-speed').selectOption('2');
+    for (const id of ['g-bonus-intro', 'g-bonus-intro-super', 'g-bonus-hud', 'g-bonus-outro']) {
+      for (let i = 0; i < 2; i++) {
+        const before = await runs(page);
+        await page.getByTestId(id).click();
+        await expect.poll(() => runs(page), { timeout: 60_000 }).toBe(before + 1);
+      }
+    }
+    await expect
+      .poll(
+        () => page.evaluate(() => window.__gallery.fxActive() + window.__gallery.animActive()),
+        {
+          timeout: 15_000,
+        },
+      )
+      .toBe(0);
+    const ev = await page.evaluate(() => window.__gallery.events());
+    expect(ev.filter((e) => e === 'bonusTitleLand').length).toBeGreaterThan(20);
+    expect(ev.filter((e) => e === 'countDone')).toHaveLength(2);
+    expect(errors).toEqual([]);
+  });
+});
