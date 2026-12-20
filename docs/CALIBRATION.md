@@ -1,8 +1,40 @@
 # Calibración matemática — Nebula Rift
 
-> Estado: Fase 2 cerrada. Config `version 0.2.0`. Fecha: 2026-12-19.
+> Estado: config `version 0.3.0` (recalibrada el 2026-12-20, §0). Histórico 0.2.0 a partir de §1.
 > Objetivo público de referencia (CONFIRMADO C2/C3): **RTP 96,27 %, volatilidad muy alta**, rejilla 5×5, 50 líneas.
 > Las tiras, pesos y paytable son **diseño original ASUMIDO** (no públicos): este documento mide _mi_ diseño, no el juego de referencia.
+
+## 0. Versión 0.3.0: monedas con valor, Colector con respin y Multi (2026-12-20)
+
+Cambios de mecánica, decididos por el usuario y diseñados por mí (ASUMIDOS A8, A20–A22 en `docs/SPEC.md`):
+
+- **Monedas:** x1…x100, con su valor dentro de la celda.
+- **Juego base:** las monedas pagan **solo con un Colector** (rodillo 5), que además concede un respin.
+- **Multi:** x2/x3/x5/x10. Si hay varios se suman, y multiplica solo las monedas.
+- **Free Spins:** las monedas se cobran solas.
+
+Ajustes de recalibración:
+
+- Monedas en los rodillos 1-4 (5 por tira), Colector en el rodillo 5 (5 por tira) y Multi en los rodillos 2-4 (1 por tira).
+- En Free Spins hay 1 Multi en los rodillos 1 y 5.
+- Peso del revelado a moneda en FS: 74 → 66; en SFS: 114 → 98.
+
+`npm run calibrate -- --base 20000000 --bonus 2000000 --seed 31337` (salida: `docs/sim/calibration-v030.txt`):
+
+| Modo       | RTP estimado           | Desviación vs 96,27 % | ¿Dentro de ± 0,50? |
+| ---------- | ---------------------- | --------------------- | ------------------ |
+| Base       | **96,531 %**           | +0,26 pp              | ✅                 |
+| Boost      | **96,247 %**           | −0,02 pp              | ✅                 |
+| Compra FS  | **96,361 %** (± 0,140) | +0,09 pp              | ✅                 |
+| Compra SFS | **96,192 %** (± 0,166) | −0,08 pp              | ✅                 |
+
+Desglose base: líneas 16,43 % · monedas cobradas por el Colector (incluidos respins) 11,07 % · FS 53,45 % · SFS 15,58 %.
+
+- Respins: 0,028 por ronda (≈ 1 de cada 36 giros).
+- Free Spins: 1 de cada 180 giros; Super Free Spins: 1 de cada 1 543.
+- Hit frequency: 25,9 %.
+
+Las secciones siguientes describen la calibración de la versión 0.2.0 y se conservan como histórico.
 
 ## 1. Tolerancia declarada
 

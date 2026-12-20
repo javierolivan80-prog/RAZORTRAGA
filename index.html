@@ -116,10 +116,17 @@
             </button>
             <div class="spin-wrap">
               <button type="button" id="btn-spin" class="spin" data-testid="btn-spin">Girar</button>
-              <div class="bet-center">
+              <button
+                type="button"
+                id="btn-bet-menu"
+                class="bet-center"
+                data-testid="btn-bet-menu"
+                aria-haspopup="dialog"
+                aria-label="Elegir apuesta"
+              >
                 <span class="meter-label">Apuesta</span>
                 <strong id="bet" data-testid="bet" aria-live="polite">1,00</strong>
-              </div>
+              </button>
             </div>
             <button
               type="button"
@@ -191,6 +198,17 @@
         <p id="auto-status" class="auto-status" data-testid="auto-status" aria-live="polite"></p>
       </section>
     </main>
+
+    <dialog id="bet-menu" data-testid="bet-menu" class="side-dialog" aria-labelledby="bet-title">
+      <div class="dialog-head">
+        <h2 id="bet-title">Apuesta</h2>
+        <button type="button" id="btn-bet-close" data-testid="btn-bet-close" autofocus>
+          Cerrar
+        </button>
+      </div>
+      <div id="bet-grid" class="bet-grid" role="group" aria-label="Valores de apuesta"></div>
+      <p class="note">Créditos ficticios por giro.</p>
+    </dialog>
 
     <dialog id="auto-menu" data-testid="auto-menu" class="side-dialog" aria-labelledby="auto-title">
       <div class="dialog-head">

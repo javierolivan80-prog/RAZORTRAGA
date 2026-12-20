@@ -1,0 +1,7 @@
+Calibración (objetivo 96.270 %)
+  Base     RTP compuesto 96.531 %  [directo 95.533 % ± 0.445 %]
+           líneas 16.427 %  monedas (Colector) 11.067 %  respins/ronda 0.0277  hit 25.906 %  FS 1/180  SFS 1/1543
+           aporte FS 53.453 %  aporte SFS 15.583 %
+  Boost    RTP compuesto 96.247 %  FS 1/136  SFS 1/1352
+  Compra FS   E=96.36x  RTP 96.361 % ± 0.140 %  tiradas 8.31  máx 10000x  σ 1.98
+  Compra SFS  E=240.48x  RTP 96.192 % ± 0.166 %  tiradas 8.30  máx 10000x  σ 1.66

@@ -98,16 +98,21 @@ recalibrar (`npm run calibrate`) y regenerar los golden (`npx vitest run -u test
 ## Calibración (resultados)
 
 Objetivo: RTP 96,27 % (público), volatilidad muy alta. Tolerancia declarada: ± 0,5 puntos.
+Config `0.3.0` (monedas, Colector, Multi), estimación por descomposición: 20 M giros base y 2 M bonus.
 
-| Modo                           | RTP estimado (40 M giros) | Simulación oficial 10 M, semilla 42 |
-| ------------------------------ | ------------------------- | ----------------------------------- |
-| Base                           | 96,26 %                   | 95,77 % ± 0,69                      |
-| Boost (×1,2)                   | 96,67 %                   | 96,12 % ± 0,68                      |
-| Compra Free Spins (100x)       | 96,62 %                   | 96,79 % ± 0,16                      |
-| Compra Super Free Spins (250x) | 96,31 %                   | 96,49 % ± 0,17                      |
+| Modo                           | RTP estimado |
+| ------------------------------ | ------------ |
+| Base                           | 96,53 %      |
+| Boost (×1,2)                   | 96,25 %      |
+| Compra Free Spins (100x)       | 96,36 %      |
+| Compra Super Free Spins (250x) | 96,19 %      |
 
-Hit frequency 25,5 %, σ ≈ 22× la apuesta, Free Spins 1/174, Super Free Spins 1/1 497,
-máximo 10 000x alcanzado. Detalle en `docs/CALIBRATION.md`.
+- Hit frequency: 25,9 %.
+- Respin del Colector: ≈ 1 de cada 36 giros.
+- Free Spins: 1 de cada 180; Super Free Spins: 1 de cada 1 543.
+- Tope de 10 000x.
+
+Detalle en `docs/CALIBRATION.md` §0.
 
 ## Parámetros de URL (pruebas)
 

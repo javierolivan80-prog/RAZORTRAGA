@@ -245,3 +245,7 @@ Cada botón **emite el mismo evento real** que usa el juego (no hay efectos "de 
   - Rodillos a toda la altura disponible.
   - Barra de mando con saldo, premio, apuesta −/+, GIRAR, ⭐ compra, ⟳ autoplay (activar/detener), ⚙ ajustes, Boost e «i» (pagos).
   - El historial, las estadísticas, la simulación, la depuración, la calidad y el reinicio pasan al menú ☰.
+- Capturas v0.3.0 en `docs/anim/`:
+  - `v3-collect-multi-sheet.png`: monedas → Multi → Colector.
+  - `v3-descend-sheet.png`: caída de pilas.
+  - `v3-symbols-sheet.png`: símbolos nuevos.

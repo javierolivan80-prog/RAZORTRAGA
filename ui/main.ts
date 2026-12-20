@@ -173,6 +173,7 @@ function renderControls(): void {
   const lock = busy || autoRunning;
   $<HTMLButtonElement>('bet-down').disabled = lock || betIndex === 0;
   $<HTMLButtonElement>('bet-up').disabled = lock || betIndex === GAME_CONFIG.bet.levels.length - 1;
+  $<HTMLButtonElement>('btn-bet-menu').disabled = lock;
   $<HTMLInputElement>('boost').disabled = lock;
   $<HTMLButtonElement>('btn-buy-menu').disabled = lock;
   $<HTMLButtonElement>('buy-fs').disabled = lock;
@@ -822,6 +823,35 @@ function bind(): void {
     localStorage.setItem('nebula-muted', audio.muted ? '1' : '0');
     renderControls();
   });
+  const betMenu = $<HTMLDialogElement>('bet-menu');
+  const betGrid = $('bet-grid');
+  GAME_CONFIG.bet.levels.forEach((lv, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'bet-opt';
+    b.setAttribute('data-testid', 'bet-opt');
+    b.dataset.index = String(i);
+    b.textContent = formatCredits(lv);
+    b.addEventListener('click', () => {
+      betIndex = i;
+      audio.play('click');
+      betMenu.close();
+      renderControls();
+    });
+    betGrid.appendChild(b);
+  });
+  $('btn-bet-menu').addEventListener('click', () => {
+    for (const el of betGrid.querySelectorAll<HTMLButtonElement>('.bet-opt')) {
+      const on = Number(el.dataset.index) === betIndex;
+      el.classList.toggle('on', on);
+      el.setAttribute('aria-pressed', String(on));
+    }
+    audio.play('click');
+    betMenu.showModal();
+  });
+  $('btn-bet-close').addEventListener('click', () => {
+    betMenu.close();
+  });
   $('btn-turbo').addEventListener('click', () => {
     turbo = !turbo;
     localStorage.setItem('nebula-turbo', turbo ? '1' : '0');
@@ -862,7 +892,15 @@ function bind(): void {
     if (e.code !== 'Space' || e.repeat) return;
     const t = e.target as HTMLElement | null;
     if (t && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'SUMMARY'].includes(t.tagName)) return;
-    if (dialog.open || buyMenu.open || menu.open || autoMenu.open || autoplay?.running) return;
+    if (
+      dialog.open ||
+      buyMenu.open ||
+      menu.open ||
+      autoMenu.open ||
+      betMenu.open ||
+      autoplay?.running
+    )
+      return;
     e.preventDefault();
     void runRound('spin');
   });

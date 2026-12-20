@@ -1,19 +1,19 @@
 # Informe de validación — Nebula Rift
 
-> Fecha: 2026-12-19 · Config `0.2.0` · Node 22 · Chromium (Playwright 1.63)
+> Fecha: 2026-12-20 · Config `0.3.0` (monedas con valor, Colector con respin, Multi) · Node 22 · Chromium (Playwright 1.63)
 > Créditos ficticios. Solo +18. Sin dinero real ni premios reales.
 
 ## 1. Resumen
 
-| Comprobación                                                      | Comando                                     | Resultado                                |
-| ----------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------- |
-| Tests unitarios, golden, propiedades, estadísticos                | `npm test`                                  | **174/174** ✅                           |
-| E2E (escritorio + móvil Pixel 7)                                  | `npm run e2e`                               | **34/34** ✅ (17 tests × 2 dispositivos) |
-| Tipado estricto (sin `any`)                                       | `npm run typecheck`                         | ✅ 0 errores                             |
-| Lint (`typescript-eslint` strict-type-checked, `no-explicit-any`) | `npm run lint`                              | ✅ 0 errores                             |
-| Formato                                                           | `npm run format:check`                      | ✅                                       |
-| Build de producción                                               | `npm run build`                             | ✅ 59 kB JS (18 kB gzip)                 |
-| Simulación                                                        | `npm run sim -- --spins 10000000 --seed 42` | RTP 95,77 % ± 0,69 (ver CALIBRATION.md)  |
+| Comprobación                                                      | Comando                                                             | Resultado                                                          |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Tests unitarios, golden, propiedades, estadísticos                | `npm test`                                                          | **216/216** ✅                                                     |
+| E2E (escritorio + móvil Pixel 7)                                  | `npm run e2e`                                                       | **82/82** ✅ (juego + galería × 2 dispositivos)                    |
+| Tipado estricto (sin `any`)                                       | `npm run typecheck`                                                 | ✅ 0 errores                                                       |
+| Lint (`typescript-eslint` strict-type-checked, `no-explicit-any`) | `npm run lint`                                                      | ✅ 0 errores                                                       |
+| Formato                                                           | `npm run format:check`                                              | ✅                                                                 |
+| Build de producción                                               | `npm run build`                                                     | ✅ (PixiJS en trozos; mayor 145 kB / 43 kB gzip)                   |
+| Simulación                                                        | `npm run calibrate -- --base 20000000 --bonus 2000000 --seed 31337` | base 96,53 · Boost 96,25 · FS 96,36 · SFS 96,19 % (CALIBRATION §0) |
 
 ## 2. Requisitos del encargo → evidencia
 
@@ -69,7 +69,7 @@
 ## 3. Desviaciones y limitaciones (declaradas)
 
 1. **Render en Canvas 2D, no PixiJS.** El encargo lo permite si se justifica: 25 celdas vectoriales a 60 fps medidos, sin dependencias y con un bundle de 18 kB gzip.
-2. **RTP:** el diseño es mío y está calibrado a 96,27 % ± 0,5 pp (base −0,01, Boost +0,40, compra FS +0,35, compra SFS +0,04 pp). La simulación oficial de 10 M giros mide 95,77 % ± 0,69, consistente. No se iguala la distribución exacta del juego de referencia, porque no es pública.
+2. **RTP:** el diseño es mío y está calibrado a 96,27 % ± 0,5 pp (v0.3.0: base +0,26, Boost −0,02, compra FS +0,09, compra SFS −0,08 pp). El test estadístico de `npm test` lo verifica en cada ejecución. No se iguala la distribución exacta del juego de referencia, porque no es pública.
 3. **Investigación:** las páginas de reseñas no se pudieron abrir desde el entorno (red bloqueada); los datos CONFIRMADOS salen de extractos del buscador con ≥ 2 fuentes (ver SPEC.md §0).
 4. **60 fps** medidos en Chromium headless de escritorio; no se ha medido en móviles físicos.
 5. El sonido se verifica por construcción (Web Audio) y por el botón de silencio; no hay test automático de la salida de audio.

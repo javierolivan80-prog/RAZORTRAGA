@@ -1228,3 +1228,32 @@ dialog .autoplay {
   background: radial-gradient(circle at 35% 30%, #fff27a, #e0a800 60%, #6a4a00);
   box-shadow: 0 0 18px rgba(255, 211, 42, 0.9);
 }
+
+button.bet-center {
+  display: block;
+  width: auto;
+  min-height: 0;
+  cursor: pointer;
+}
+button.bet-center:hover:not(:disabled) {
+  border-color: #ffd32a;
+}
+.bet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 0.5rem;
+}
+.bet-opt {
+  width: auto;
+  min-height: 48px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  border-radius: 12px;
+  background: rgba(10, 12, 40, 0.9);
+  border: 1px solid rgba(255, 211, 42, 0.4);
+}
+.bet-opt.on {
+  background: linear-gradient(180deg, #ffe066, #e0a800);
+  color: #1a1000;
+  border-color: #fff3a0;
+}

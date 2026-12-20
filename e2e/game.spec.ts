@@ -32,6 +32,9 @@ const COVERED_CONTROLS = [
   'auto-loss',
   'auto-single',
   'btn-turbo',
+  'btn-bet-menu',
+  'btn-bet-close',
+  'bet-opt',
 ];
 
 async function buy(page: Page, id: 'buy-fs' | 'buy-sfs'): Promise<void> {
@@ -513,6 +516,27 @@ test('escalones de apuesta 0,10 · 0,20 · 0,50 · 1 · 2 · 5…', async ({ pag
     await page.getByTestId('bet-up').click();
   }
   expect(seen).toEqual(['0,10', '0,20', '0,50', '1,00', '2,00', '5,00']);
+  // Selector en cuadrícula: todos los valores a un toque.
+  await page.getByTestId('btn-bet-menu').click();
+  const opts = page.getByTestId('bet-opt');
+  await expect(opts).toHaveText([
+    '0,10',
+    '0,20',
+    '0,50',
+    '1,00',
+    '2,00',
+    '5,00',
+    '10,00',
+    '20,00',
+    '50,00',
+    '100,00',
+  ]);
+  await opts.nth(2).click();
+  await expect(page.getByTestId('bet-menu')).toBeHidden();
+  await expect(page.getByTestId('bet')).toHaveText('0,50');
+  await page.getByTestId('btn-bet-menu').click();
+  await page.getByTestId('btn-bet-close').click();
+  await expect(page.getByTestId('bet-menu')).toBeHidden();
 });
 
 test('turbo: se activa, se recuerda y el juego sigue girando', async ({ page }) => {
