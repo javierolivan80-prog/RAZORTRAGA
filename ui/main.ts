@@ -6,6 +6,12 @@
  *   ?balance=C  saldo inicial en créditos
  *   ?speed=F    factor de duración de animaciones (0 = instantáneo)
  *   ?motion=reduce  fuerza movimiento reducido
+ *   ?reminder=S aviso de realidad cada S segundos (pruebas)
+ *   ?realistic=0|1  fuerza el modo honesto / realista (si no, la opción guardada; por defecto realista)
+ *   ?persist=1  guarda/restaura la sesión aunque se pase ?balance (por defecto, ?balance la desactiva)
+ *
+ * Una única fuente de aleatoriedad decide el juego: `rng` (crypto o xoshiro con semilla). Math.random
+ * solo se usa en efectos visuales/sonoros (partículas, ruido), nunca en resultados.
  */
 import { GAME_CONFIG } from '../config/game.ts';
 import {
@@ -13,6 +19,12 @@ import {
   GameSession,
   Xoshiro128ss,
   addRound,
+  anticipationReels,
+  emptyTruthLog,
+  isLossDisguisedAsWin,
+  parseTruthLog,
+  recordRound,
+  type TruthLog,
   compileGame,
   emptyStats,
   playRound,
@@ -38,6 +50,9 @@ import {
   reminderDue,
   resultMessage,
   REMINDER_INTERVAL_MS,
+  realisticMessage,
+  realisticTier,
+  truthReport,
   type Celebration,
   type AutoplaySettings,
   type AutoplayState,
@@ -65,7 +80,58 @@ const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
 const reducedMotion = (): boolean => params.get('motion') === 'reduce' || motionQuery.matches;
 
 const game = compileGame(GAME_CONFIG);
-const session = new GameSession(game, rng, startBalance);
+
+// ------------------------------------------------------------------ sesión persistente
+/** Clave de almacenamiento de la sesión (saldo ficticio, estadísticas y registro de la verdad). */
+const STORAGE_KEY = 'nebula-session-v1';
+const persist = params.get('balance') === null || params.get('persist') === '1';
+
+interface Saved {
+  session: unknown;
+  truth: unknown;
+}
+
+function loadSaved(): { session: GameSession; truth: TruthLog } | null {
+  if (!persist) return null;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw) as Partial<Saved>;
+    const truth = parseTruthLog(data.truth);
+    if (!truth) return null;
+    return { session: GameSession.restore(game, rng, data.session), truth };
+  } catch {
+    // Datos corruptos o manipulados: se empieza de cero (y se avisa en el mensaje).
+    localStorage.removeItem(STORAGE_KEY);
+    return null;
+  }
+}
+
+const restored = loadSaved();
+let session = restored?.session ?? new GameSession(game, rng, startBalance);
+let truth: TruthLog = restored?.truth ?? emptyTruthLog();
+let pageStart = Date.now();
+/** Tiempo jugado total (sesiones anteriores restauradas + esta página). */
+const playedMs = (): number => truth.playedMs + (Date.now() - pageStart);
+
+function saveSession(): void {
+  if (!persist) return;
+  const data: Saved = {
+    session: session.snapshot(),
+    truth: { ...truth, playedMs: playedMs() },
+  };
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Almacenamiento lleno o bloqueado: el juego sigue, solo no se guarda.
+  }
+}
+/** Opciones del jugador. */
+let realistic =
+  params.get('realistic') !== null
+    ? params.get('realistic') !== '0'
+    : localStorage.getItem('nebula-realistic') !== '0';
+let lowFlash = localStorage.getItem('nebula-lowflash') === '1';
 const audio = new SynthAudio(localStorage.getItem('nebula-muted') === '1');
 const view = await ReelView.create(
   $<HTMLCanvasElement>('reels'),
@@ -101,6 +167,9 @@ view.bus.on('collectDone', () => {
 });
 view.bus.on('respin', () => {
   audio.play('respin');
+});
+view.bus.on('anticipation', () => {
+  audio.play('tension');
 });
 view.bus.on('stackRecharge', () => {
   audio.play('flip');
@@ -157,10 +226,15 @@ let speedFactor = roundSpeed();
 let displayedBalance = session.balance;
 let autoplay: AutoplayState | null = null;
 let roundCounter = 0;
-const sessionStart = Date.now();
-const reminderMs =
-  params.get('reminder') !== null ? Number(params.get('reminder')) * 1000 : REMINDER_INTERVAL_MS;
-let remindersShown = 0;
+const savedReminderMin = Number(localStorage.getItem('nebula-reminder-min') ?? '0');
+let reminderMs =
+  params.get('reminder') !== null
+    ? Number(params.get('reminder')) * 1000
+    : savedReminderMin > 0
+      ? savedReminderMin * 60_000
+      : REMINDER_INTERVAL_MS;
+/** Avisos ya mostrados (al restaurar, no se repiten los de sesiones anteriores). */
+let remindersShown = Math.floor(playedMs() / reminderMs);
 let lastResult: RoundResult | null = null;
 
 const bet = (): number => GAME_CONFIG.bet.levels[betIndex] ?? 100;
@@ -226,7 +300,7 @@ function renderSessionStats(): void {
   const rtp = s.totalStaked > 0 ? (s.totalWon / s.totalStaked) * 100 : 0;
   const rows: [string, string][] = [
     ['Rondas', String(s.rounds)],
-    ['Tiempo de sesión', formatDuration(Date.now() - sessionStart)],
+    ['Tiempo de sesión', formatDuration(playedMs())],
     ['Recargas ficticias', formatCredits(snap.topUps)],
     ['Apostado', formatCredits(s.totalStaked)],
     ['Ganado', formatCredits(s.totalWon)],
@@ -293,7 +367,12 @@ async function animateStage(
     final,
   }));
   view.setTimeScale(speedFactor > 0 ? 1 / speedFactor : 100);
-  await view.spin(plans, { instant: speedFactor <= 0 || reducedMotion() });
+  // Anticipación (solo juego base y respins): con 2 balizas a la vista, los rodillos restantes giran
+  // más tiempo. El resultado ya está fijado; es la técnica que usan las tragaperras reales.
+  const anticipate = hooks.intense
+    ? []
+    : anticipationReels(stage.scatters, GAME_CONFIG.reels, GAME_CONFIG.trigger.scatters);
+  await view.spin(plans, { instant: speedFactor <= 0 || reducedMotion(), anticipate });
   view.setGrid(shown);
   if (hooks.beforeReveal) await hooks.beforeReveal();
   if (stage.reveal) {
@@ -528,22 +607,33 @@ async function present(r: RoundResult): Promise<void> {
         format: (x) => formatCredits(x),
         detail: `${b.spins.length} TIRADAS · MULTIPLICADOR FINAL x${b.endMultiplier}`,
         accent,
-        celebrate: celebrationTier(r.totalWin, r.stake, r.capped) !== 'none',
+        celebrate: tierFor(r) !== 'none',
       });
     }
     view.setBonusMode(null);
     const lastSpin = b.spins.at(-1);
     if (lastSpin) view.setGrid(lastSpin.grid);
   }
-  const tier = celebrationTier(r.totalWin, r.stake, r.capped);
+  const tier = tierFor(r);
   await celebrate(r, tier);
+  const msg = realistic ? realisticMessage(r.totalWin) : resultMessage(r.totalWin, r.stake);
   if (r.capped) {
     setMessage(
-      `Premio máximo de ${GAME_CONFIG.maxWinX.toLocaleString('es-ES')}x alcanzado. ${resultMessage(r.totalWin, r.stake)}`,
+      `Premio máximo de ${GAME_CONFIG.maxWinX.toLocaleString('es-ES')}x alcanzado. ${msg}`,
     );
   } else {
-    setMessage(resultMessage(r.totalWin, r.stake));
+    setMessage(msg);
   }
+}
+
+/**
+ * Modo realista: celebra como una tragaperras real (contra la apuesta base, también las pérdidas
+ * disfrazadas). Modo honesto: solo celebra la ganancia neta frente al coste.
+ */
+function tierFor(r: RoundResult): Celebration {
+  return realistic
+    ? realisticTier(r.totalWin, r.request.bet, r.capped)
+    : celebrationTier(r.totalWin, r.stake, r.capped);
 }
 
 const TITLES: Readonly<Record<Exclude<Celebration, 'none'>, string>> = {
@@ -592,6 +682,10 @@ async function celebrate(r: RoundResult, tier: Celebration): Promise<void> {
 
 async function runRound(mode: RoundMode): Promise<boolean> {
   if (busy) {
+    if (view.spinning) {
+      truth.slamStops++;
+      saveSession();
+    }
     speedFactor = Math.min(speedFactor, 0.08);
     view.setTimeScale(1 / speedFactor);
     view.skipSpin();
@@ -608,6 +702,9 @@ async function runRound(mode: RoundMode): Promise<boolean> {
   busy = true;
   speedFactor = roundSpeed();
   const result = session.play(req);
+  // Se guarda YA (antes de animar): recargar a mitad de la ronda no devuelve la apuesta ni pierde el premio.
+  recordRound(truth, game, result, { turbo, autoplay: autoplay?.running === true });
+  saveSession();
   lastResult = result;
   roundCounter++;
   displayedBalance -= result.stake;
@@ -622,6 +719,7 @@ async function runRound(mode: RoundMode): Promise<boolean> {
     autoQualityCheck();
     renderSessionStats();
     renderControls();
+    renderTruth(isLossDisguisedAsWin(result));
     checkReminder();
     $('dbg-last').textContent = JSON.stringify(result, null, 1).slice(0, 20000);
     $('dbg-fps').textContent = view.fps > 0 ? view.fps.toFixed(0) : '—';
@@ -630,14 +728,124 @@ async function runRound(mode: RoundMode): Promise<boolean> {
 }
 
 function checkReminder(): void {
-  const elapsed = Date.now() - sessionStart;
+  const elapsed = playedMs();
   if (!reminderDue(elapsed, remindersShown, reminderMs)) return;
   remindersShown = Math.floor(elapsed / reminderMs);
-  const st = session.snapshot();
-  const net = st.stats.totalWon - st.stats.totalStaked;
-  const el = $('reminder');
-  el.hidden = false;
-  el.textContent = `Llevas ${formatDuration(elapsed)} jugando. Resultado neto de la sesión: ${formatCredits(net)} créditos ficticios. Recuerda que el juego no es una forma de ganar dinero; haz pausas.`;
+  const net = truth.won - truth.staked;
+  $('reminder').hidden = false;
+  $('reminder-text').textContent =
+    `Aviso de realidad. Llevas ${formatDuration(elapsed)} jugando y ${truth.rounds} tiradas. ` +
+    `Resultado neto de la sesión: ${formatCredits(net)} créditos ficticios ` +
+    `(con dinero real serían ${eur(-net)} ${net <= 0 ? 'perdidos' : 'ganados'}). ` +
+    `El juego no es una forma de ganar dinero; haz una pausa.`;
+}
+
+// ------------------------------------------------------------------ capa de transparencia
+const eur = (mc: number): string =>
+  `${(Math.abs(mc) / 1000).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+let lastLdw = truth.ldw;
+let lastNear = truth.nearMiss;
+
+/** Panel de sesión siempre visible. `ldwNow`: la ronda que acaba de terminar fue una pérdida disfrazada. */
+function renderTruth(ldwNow = false): void {
+  $('ts-rounds').textContent = String(truth.rounds);
+  $('ts-time').textContent = formatDuration(playedMs());
+  $('ts-staked').textContent = formatCredits(truth.staked);
+  const net = truth.staked - truth.won;
+  const netEl = $('ts-net');
+  netEl.textContent = net >= 0 ? formatCredits(net) : `+${formatCredits(-net)} (ganas)`;
+  netEl.classList.toggle('gain', net < 0);
+  const bump = (id: string, value: number, before: number): void => {
+    const el = $(id);
+    el.textContent = String(value);
+    if (value > before && !reducedMotion() && typeof el.animate === 'function') {
+      el.animate(
+        [
+          { transform: 'scale(1.8)', color: '#ffffff' },
+          { transform: 'scale(1)', color: '#ffd32a' },
+        ],
+        { duration: 600, easing: 'ease-out' },
+      );
+    }
+  };
+  bump('ts-ldw', truth.ldw, lastLdw);
+  bump('ts-near', truth.nearMiss, lastNear);
+  if (ldwNow && realistic) {
+    $('ts-ldw').title =
+      `La última ronda sonó a premio, pero devolvió menos (o lo mismo) de lo apostado.`;
+  }
+  lastLdw = truth.ldw;
+  lastNear = truth.nearMiss;
+}
+
+function truthHtml(): string {
+  const rep = truthReport(truth, playedMs(), bet(), 0.9627);
+  const pct = (x: number): string => `${(x * 100).toFixed(1).replace('.', ',')} %`;
+  const e2 = (n: number): string =>
+    `${n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+  const lost = rep.lossEur >= 0;
+  const rows: [string, string][] = [
+    ['Tiradas', String(rep.rounds)],
+    ['Tiempo jugado', formatDuration(rep.playedMs)],
+    ['Apostado', e2(rep.stakedEur)],
+    ['Recuperado', e2(rep.wonEur)],
+    ['Rondas con «premio»', pct(rep.hitRate)],
+    ['Rondas en las que de verdad ganaste', pct(rep.netWinRate)],
+    ['Pérdida esperada a la larga con lo apostado (RTP 96,27 %)', e2(rep.expectedLossEur)],
+  ];
+  const tricks = rep.tricks
+    .map(
+      (t) =>
+        `<li data-trick="${t.id}"><strong>${t.title}</strong>${t.id === 'decidido' ? '' : ` — ${t.count} ${t.count === 1 ? 'vez' : 'veces'}`}<br>${t.explain}</li>`,
+    )
+    .join('');
+  return `
+    <p class="truth-big${lost ? '' : ' gain'}" data-testid="truth-loss">${
+      lost
+        ? `Con dinero real habrías perdido ${e2(rep.lossEur)}.`
+        : `Con dinero real irías ${e2(-rep.lossEur)} por encima. A la larga, la casa siempre gana: sigue jugando y lo devolverás.`
+    }</p>
+    <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+    <h3>Si siguieras jugando así</h3>
+    <p data-testid="truth-projection">A tu ritmo (${rep.spinsPerHour.toLocaleString('es-ES')} tiradas/hora) y con tu apuesta de ${e2(rep.betEur)}, la pérdida esperada es de <strong>${e2(rep.lossPerHourEur)} por hora</strong>: unos <strong>${e2(rep.lossPerYearEur)} al año</strong> jugando una hora al día. Las rachas buenas no cambian esta cuenta.</p>
+    <h3>Trucos que actuaron en tu sesión</h3>
+    <ol class="tricks" data-testid="truth-tricks">${tricks}</ol>`;
+}
+
+function openTruth(): void {
+  $('truth-body').innerHTML = truthHtml();
+  const d = $<HTMLDialogElement>('truth');
+  if (!d.open) d.showModal();
+}
+
+function endSession(): void {
+  autoplay = autoplay ? stopAutoplay(autoplay) : null;
+  const summary = truthHtml();
+  $<HTMLDialogElement>('truth').close();
+  $('goodbye-body').innerHTML = summary;
+  $('goodbye').hidden = false;
+  document.querySelector('main')?.setAttribute('inert', '');
+  if (persist) localStorage.removeItem(STORAGE_KEY);
+  $('btn-restart').focus();
+}
+
+function restartSession(): void {
+  session = new GameSession(game, rng, startBalance);
+  truth = emptyTruthLog();
+  pageStart = Date.now();
+  remindersShown = 0;
+  lastLdw = 0;
+  lastNear = 0;
+  displayedBalance = session.balance;
+  roundCounter = 0;
+  $('history-body').innerHTML = '';
+  $('goodbye').hidden = true;
+  document.querySelector('main')?.removeAttribute('inert');
+  saveSession();
+  renderSessionStats();
+  renderControls();
+  renderTruth();
+  setMessage('Sesión nueva con créditos ficticios.');
 }
 
 // ------------------------------------------------------------------ autoplay
@@ -831,17 +1039,59 @@ function bind(): void {
       void runAutoplay();
     }
   });
+  $('btn-truth').addEventListener('click', openTruth);
+  $('btn-truth-close').addEventListener('click', () => {
+    $<HTMLDialogElement>('truth').close();
+  });
+  $('btn-exit').addEventListener('click', () => {
+    openTruth();
+    $('btn-exit-confirm').focus();
+  });
+  $('btn-exit-confirm').addEventListener('click', endSession);
+  $('btn-restart').addEventListener('click', restartSession);
+  $('reminder-close').addEventListener('click', () => {
+    $('reminder').hidden = true;
+  });
+  $('reminder-truth').addEventListener('click', () => {
+    $('reminder').hidden = true;
+    openTruth();
+  });
+  const optRealistic = $<HTMLInputElement>('opt-realistic');
+  optRealistic.checked = realistic;
+  optRealistic.addEventListener('change', () => {
+    realistic = optRealistic.checked;
+    localStorage.setItem('nebula-realistic', realistic ? '1' : '0');
+  });
+  const optLow = $<HTMLInputElement>('opt-lowflash');
+  optLow.checked = lowFlash;
+  optLow.addEventListener('change', () => {
+    lowFlash = optLow.checked;
+    localStorage.setItem('nebula-lowflash', lowFlash ? '1' : '0');
+    view.setLowFlash(lowFlash);
+  });
+  const optRem = $<HTMLSelectElement>('opt-reminder');
+  if (savedReminderMin > 0) optRem.value = String(savedReminderMin);
+  optRem.addEventListener('change', () => {
+    const min = Number(optRem.value);
+    localStorage.setItem('nebula-reminder-min', String(min));
+    reminderMs = min * 60_000;
+    remindersShown = Math.floor(playedMs() / reminderMs);
+  });
   $('btn-reset').addEventListener('click', () => {
     session.reset();
     displayedBalance = session.balance;
     roundCounter = 0;
     $('history-body').innerHTML = '';
+    saveSession();
     renderSessionStats();
     renderControls();
-    setMessage('Créditos ficticios reiniciados.');
+    setMessage(
+      'Créditos ficticios reiniciados. El panel de la verdad conserva lo apostado y perdido en la sesión.',
+    );
   });
   $('btn-topup').addEventListener('click', () => {
     session.topUp();
+    saveSession();
     displayedBalance = busy ? displayedBalance + GAME_CONFIG.bet.topUpAmount : session.balance;
     renderSessionStats();
     renderControls();
@@ -969,8 +1219,22 @@ function init(): void {
   // Rejilla inicial de muestra (decorativa, sin premio): primeras posiciones de las tiras base.
   view.setGrid(GAME_CONFIG.reelSets.base.map((strip) => strip.slice(0, 5)));
   bind();
+  view.setLowFlash(lowFlash);
   renderControls();
   renderSessionStats();
+  renderTruth();
+  if (restored) setMessage(`Sesión recuperada: ${truth.rounds} tiradas, saldo ficticio intacto.`);
+  setInterval(() => {
+    $('ts-time').textContent = formatDuration(playedMs());
+    checkReminder();
+  }, 1000);
+  const flush = (): void => {
+    saveSession();
+  };
+  addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flush();
+  });
 }
 
 init();

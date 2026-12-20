@@ -24,7 +24,14 @@
 - Marcador `TOTAL` fijo arriba durante los bonus, sumando tirada a tirada, y multiplicador visible.
 - Con `prefers-reduced-motion`: sin sacudida, partículas ni parpadeos; el importe sigue mostrándose.
 
-## 3. Lo que NO se hace, a propósito
+> **Cambio en v0.4 (objetivo educativo):** el proyecto ahora busca que personas con problemas de juego
+> vivan la experiencia real **sin apostar** y vean el truco. Por eso hay un **modo realista**, activo por defecto,
+> que sí celebra las pérdidas disfrazadas y añade anticipación de rodillos, como las tragaperras reales. Una
+> **capa de transparencia** siempre visible las cuenta y las explica: panel de sesión, «Ver la verdad», aviso
+> de realidad y Salir. El modo honesto de la tabla siguiente se activa desmarcando «Modo realista» en el menú.
+> Detalles: `docs/ANALISIS_REALISMO.md`.
+
+## 3. Lo que NO se hace, a propósito (modo honesto)
 
 | Práctica habitual en tragaperras                                           | Decisión                                                                                                                                                                                             | Motivo                                                                                                   |
 | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |

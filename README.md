@@ -12,15 +12,16 @@ se menciona en la documentación (`docs/SPEC.md`).
 
 ## Estado
 
-| Fase                                                                         | Estado                         |
-| ---------------------------------------------------------------------------- | ------------------------------ |
-| 1. Investigación y `docs/SPEC.md`                                            | ✅                             |
-| 2. Motor matemático + simulador + calibración                                | ✅ (ver `docs/CALIBRATION.md`) |
-| 3. Interfaz PixiJS a pantalla completa, audio Web Audio                      | ✅                             |
-| 4. Funciones (autoplay, historial, estadísticas, compra, Boost…)             | ✅                             |
-| 5. Animaciones avanzadas (`docs/ANIMATION_SPEC.md`, galería `/gallery.html`) | ✅                             |
-| 6. Monedas con valor, Colector con respin y Multi (config `0.3.0`)           | ✅                             |
-| Comparativa con el juego de referencia y lo que falta                        | `docs/RAZOR_COMPARISON.md`     |
+| Fase                                                                         | Estado                           |
+| ---------------------------------------------------------------------------- | -------------------------------- |
+| 1. Investigación y `docs/SPEC.md`                                            | ✅                               |
+| 2. Motor matemático + simulador + calibración                                | ✅ (ver `docs/CALIBRATION.md`)   |
+| 3. Interfaz PixiJS a pantalla completa, audio Web Audio                      | ✅                               |
+| 4. Funciones (autoplay, historial, estadísticas, compra, Boost…)             | ✅                               |
+| 5. Animaciones avanzadas (`docs/ANIMATION_SPEC.md`, galería `/gallery.html`) | ✅                               |
+| 6. Monedas con valor, Colector con respin y Multi (config `0.3.0`)           | ✅                               |
+| 7. Realismo (anticipación, modo realista) y capa de transparencia            | ✅ (`docs/ANALISIS_REALISMO.md`) |
+| Comparativa con el juego de referencia y lo que falta                        | `docs/RAZOR_COMPARISON.md`       |
 
 ## Comandos
 
@@ -116,7 +117,23 @@ Detalle en `docs/CALIBRATION.md` §0.
 
 ## Parámetros de URL (pruebas)
 
-`?seed=N` (RNG con semilla), `?balance=C` (saldo inicial en créditos; por defecto 10). Recarga de 10 créditos: clic en el título "Nebula Rift", `?speed=0` (sin esperas), `?motion=reduce`.
+`?seed=N` (RNG con semilla), `?balance=C` (saldo inicial en créditos; por defecto 10; desactiva el guardado de
+la sesión salvo con `?persist=1`), `?speed=0` (sin esperas), `?motion=reduce`, `?realistic=0|1` (modo honesto o realista),
+`?reminder=S` (aviso de realidad cada S segundos). Recarga de 10 créditos: clic en el título «Nebula Rift».
+
+## Realismo y transparencia (v0.4)
+
+El objetivo es que una persona con problemas de juego viva la experiencia real **sin apostar** y vea el truco:
+
+- **Modo realista** (por defecto): celebra como una tragaperras real, incluidas las pérdidas disfrazadas de victoria.
+  Con 2 balizas, los rodillos restantes «anticipan».
+- **Panel de sesión** siempre visible: tiradas, tiempo, apostado, pérdida neta, pérdidas disfrazadas y casi-premios.
+- **«Ver la verdad»** y **Salir**: lo que habrías perdido en euros, la proyección por hora y por año, y qué trucos actuaron.
+- **Aviso de realidad** configurable, aviso +18 y enlaces a Jugar con Responsabilidad y FEJAR.
+- La sesión sobrevive a una recarga. Opción **«Reducir destellos»**.
+- Verificación con 10 M de rondas: `npm run sim -- --spins 10000000 --seed 2026 --verify`.
+
+Detalle y comparativa con tragaperras reales: `docs/ANALISIS_REALISMO.md`.
 
 ## Sensación de premio y diseño responsable
 
@@ -126,4 +143,4 @@ Ver `docs/DOPAMINE.md`: conteo animado, resaltado de celdas ganadoras, 5 niveles
 ## Aviso
 
 Créditos ficticios. Solo +18. Sin dinero real, sin pagos, sin conexión a casinos. Si el juego deja
-de ser entretenimiento, busca ayuda (en España: jugarbien.es).
+de ser entretenimiento, busca ayuda (en España: jugarbien.es o FEJAR, fejar.org).

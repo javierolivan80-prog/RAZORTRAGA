@@ -43,7 +43,15 @@ export interface ReelPlan {
 export interface SpinOptions {
   /** Sin animación (movimiento reducido): coloca el resultado y emite los mismos eventos. */
   instant?: boolean;
+  /**
+   * Rodillos con anticipación (2 dispersores ya a la vista): giran más tiempo, con marco luminoso.
+   * Solo presentación: el resultado (`plan.final`) no cambia.
+   */
+  anticipate?: readonly number[];
 }
+
+/** Segundos extra de giro por cada rodillo en anticipación (acumulativo). */
+export const ANTICIPATION_EXTRA = 1.1;
 
 interface ReelRuntime {
   motion: ReelMotion;
@@ -231,6 +239,7 @@ export class ReelView {
       this.stackLayer,
       stackMask,
       vignette,
+      this.anticipationFrame,
       this.overlay,
       this.actorLayer,
       this.effectLayer,
@@ -315,7 +324,8 @@ export class ReelView {
   private resize(): void {
     const rect = this.canvas.getBoundingClientRect();
     const size = Math.max(200, Math.floor(rect.width || 500));
-    const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+    // Calidad baja (o equipos lentos, vía calidad automática): resolución 1× = hasta 4× menos píxeles.
+    const dpr = Math.min(this.quality === 'low' ? 1 : 2, globalThis.devicePixelRatio || 1);
     this.app.renderer.resize(size, size, dpr);
     this.world.scale.set(size / WORLD);
     this.overlayDirty = true;
@@ -323,8 +333,10 @@ export class ReelView {
 
   // ---------------------------------------------------------------- ajustes
   setQuality(q: Quality): void {
+    const changed = q !== this.quality;
     this.quality = q;
     if (q === 'low') for (const c of this.cols) c.holder.filters = null;
+    if (changed) this.resize();
   }
 
   getQuality(): Quality {
@@ -347,6 +359,7 @@ export class ReelView {
     for (let r = 0; r < REELS; r++) this.landT[r] = (this.landT[r] ?? 9) + dt;
     this.updateActors();
     if (this.spinResolve) this.stepSpin(dt);
+    this.drawAnticipation(rawDt);
     this.renderAll();
     // Transformación de cámara: zoom de impacto + temblor, centrados en la escena.
     const size = this.app.renderer.screen.width;
@@ -389,6 +402,7 @@ export class ReelView {
     this.clearDecorations();
     this.bus.emit({ type: 'spinStart', reels: REELS });
     if (opts.instant ?? this.reducedMotion()) {
+      this.anticipating.clear();
       plans.forEach((p, r) => {
         this.grid[r] = [...p.final];
         this.bus.emit({ type: 'reelStop', reel: r, symbols: p.final });
@@ -399,9 +413,13 @@ export class ReelView {
     }
     const c = this.cfg.reels;
     this.clock = 0;
+    const ant = [...(opts.anticipate ?? [])].sort((a, b) => a - b);
+    this.anticipating = new Set(ant);
     plans.forEach((plan, r) => {
+      const k = ant.indexOf(r);
+      const extra = k >= 0 ? ANTICIPATION_EXTRA * (k + 1) : 0;
       this.runtimes[r] = {
-        motion: new ReelMotion(c, c.minCruise + r * c.stagger),
+        motion: new ReelMotion(c, c.minCruise + r * c.stagger + extra),
         plan,
         old: [...(this.grid[r] ?? [])],
         start: r * c.startStagger,
@@ -429,7 +447,12 @@ export class ReelView {
       }
       if (!rt.stopped && local >= m.impactTime) {
         rt.stopped = true;
+        this.anticipating.delete(r);
         this.bus.emit({ type: 'reelStop', reel: r, symbols: rt.plan.final });
+        // El siguiente rodillo en anticipación entra en tensión cuando para el anterior.
+        const next = [...this.anticipating].sort((a, b) => a - b)[0];
+        if (next !== undefined && next === r + 1)
+          this.bus.emit({ type: 'anticipation', reel: next });
       }
       if (local >= m.totalTime) {
         rt.done = true;
@@ -444,6 +467,42 @@ export class ReelView {
       resolve?.();
     }
   }
+
+  /** Rodillos que siguen girando en anticipación (para el marco luminoso). */
+  private anticipating = new Set<number>();
+  private readonly anticipationFrame = new Graphics();
+  private anticipationClock = 0;
+
+  private drawAnticipation(dt: number): void {
+    const g = this.anticipationFrame;
+    g.clear();
+    if (!this.spinResolve || this.anticipating.size === 0) return;
+    this.anticipationClock += dt;
+    const first = Math.min(...this.anticipating);
+    // Solo el rodillo que está a punto de parar se ilumina (el resto espera).
+    const prevStopped =
+      first === 0 || !this.runtimes[first - 1] || this.runtimes[first - 1]?.stopped;
+    if (!prevStopped) return;
+    const pulse = 0.55 + 0.45 * Math.sin(this.anticipationClock * 14);
+    const low = this.fx.flashScale < 1;
+    g.roundRect(first * CELL + 4, 4, CELL - 8, WORLD - 8, 18).stroke({
+      color: 0xffd32a,
+      width: low ? 6 : 8 + 6 * pulse,
+      alpha: low ? 0.7 : 0.5 + 0.5 * pulse,
+    });
+    if (!low)
+      g.rect(first * CELL, 0, CELL, WORLD).fill({ color: 0xffd32a, alpha: 0.06 + 0.06 * pulse });
+  }
+
+  /**
+   * «Reducir destellos»: baja flashes de pantalla, temblores y zoom de impacto, y cambia las ráfagas
+   * de rayos por resplandores suaves. Independiente de `prefers-reduced-motion`.
+   */
+  setLowFlash(on: boolean): void {
+    this.lowFlash = on;
+    this.fx.flashScale = on ? 0.15 : 1;
+  }
+  private lowFlash = false;
 
   /** Detiene todo de inmediato en el resultado final (botón "parar"). Mantiene los eventos y el orden. */
   skipSpin(): void {
@@ -869,13 +928,14 @@ export class ReelView {
 
   shake(amplitude: number): void {
     if (this.reducedMotion()) return;
-    this.shakeAmp = Math.max(this.shakeAmp, amplitude * this.cfg.shakeScale * 2);
+    const k = this.lowFlash ? 0.25 : 1;
+    this.shakeAmp = Math.max(this.shakeAmp, amplitude * this.cfg.shakeScale * 2 * k);
   }
 
   /** Golpe de cámara: zoom breve que se relaja (impactos y premios grandes). */
   punch(amount: number): void {
     if (this.reducedMotion()) return;
-    this.zoom = Math.max(this.zoom, amount);
+    this.zoom = Math.max(this.zoom, amount * (this.lowFlash ? 0.3 : 1));
   }
 
   flash(): void {

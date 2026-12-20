@@ -2,6 +2,8 @@
  * Acumulador de estadísticas de simulación (puro, combinable entre hilos).
  * Todo en múltiplos de la apuesta base (x) para que sea independiente de la apuesta.
  */
+import type { CompiledGame } from './compile.ts';
+import { isLossDisguisedAsWin, isNearMiss, isNetWin } from './insight.ts';
 import type { RoundResult } from './types.ts';
 
 export const BUCKETS = [0, 1, 2, 5, 10, 20, 50, 100, 250, 500, 1000, 2500, 5000, 10000] as const;
@@ -15,6 +17,12 @@ export interface SimStats {
   /** Σ premio² en x² (para la varianza). */
   winSqX: number;
   hits: number;
+  /** Rondas con premio ≤ coste (pérdida disfrazada de victoria). */
+  ldw: number;
+  /** Rondas con premio > coste. */
+  netWins: number;
+  /** Rondas con `scatters − 1` dispersores y sin bonus. */
+  nearMiss: number;
   baseLineCx: number;
   baseInstantCx: number;
   /** Σ respins del Colector. */
@@ -40,6 +48,9 @@ export function emptyStats(): SimStats {
     winCx: 0,
     winSqX: 0,
     hits: 0,
+    ldw: 0,
+    netWins: 0,
+    nearMiss: 0,
     baseLineCx: 0,
     baseInstantCx: 0,
     respins: 0,
@@ -63,7 +74,7 @@ export function bucketIndex(winX: number): number {
   return i;
 }
 
-export function addRound(s: SimStats, r: RoundResult): void {
+export function addRound(s: SimStats, r: RoundResult, c?: CompiledGame): void {
   const stakeCx = (r.stake * 100) / r.request.bet;
   const winX = r.totalWinCx / 100;
   s.rounds++;
@@ -71,6 +82,9 @@ export function addRound(s: SimStats, r: RoundResult): void {
   s.winCx += r.totalWinCx;
   s.winSqX += winX * winX;
   if (r.totalWinCx > 0) s.hits++;
+  if (isLossDisguisedAsWin(r)) s.ldw++;
+  if (isNetWin(r)) s.netWins++;
+  if (c && isNearMiss(c, r)) s.nearMiss++;
   let baseRaw = 0;
   if (r.base) {
     let lines = 0;
@@ -118,6 +132,9 @@ export function mergeStats(a: SimStats, b: SimStats): SimStats {
     'winCx',
     'winSqX',
     'hits',
+    'ldw',
+    'netWins',
+    'nearMiss',
     'baseLineCx',
     'baseInstantCx',
     'respins',
@@ -148,6 +165,12 @@ export interface SimSummary {
   rtpStdErr: number;
   rtpCi95: [number, number];
   hitFrequency: number;
+  /** Fracción de rondas que son pérdida disfrazada de victoria. */
+  ldwRate: number;
+  /** Fracción de rondas con ganancia neta real. */
+  netWinRate: number;
+  /** Fracción de rondas con casi-premio (requiere pasar el juego compilado a addRound). */
+  nearMissRate: number;
   /** Desviación típica del premio por ronda, en múltiplos del coste. */
   stdDev: number;
   rtpBaseLines: number;
@@ -186,6 +209,9 @@ export function summarize(s: SimStats): SimSummary {
     rtpStdErr: se,
     rtpCi95: [rtp - 1.96 * se, rtp + 1.96 * se],
     hitFrequency: s.hits / n,
+    ldwRate: s.ldw / n,
+    netWinRate: s.netWins / n,
+    nearMissRate: s.nearMiss / n,
     stdDev: costX > 0 ? Math.sqrt(varX) / costX : 0,
     rtpBaseLines: s.stakeCx ? s.baseLineCx / s.stakeCx : 0,
     rtpBaseInstant: s.stakeCx ? s.baseInstantCx / s.stakeCx : 0,

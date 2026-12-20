@@ -41,6 +41,9 @@ function randomPlans(): ReelPlan[] {
 view.bus.on('reelStop', (e) => {
   log.push(`stop:${e.reel}`);
 });
+view.bus.on('anticipation', (e) => {
+  log.push(`anticipation:${e.reel}`);
+});
 view.bus.on('reelAccelerated', (e) => {
   log.push(`accel:${e.reel}`);
 });
@@ -77,11 +80,15 @@ for (const t of [
 
 let lastPlans: ReelPlan[] = [];
 
-async function playSpin(name: string, plans = randomPlans()): Promise<void> {
+async function playSpin(
+  name: string,
+  plans = randomPlans(),
+  anticipate: readonly number[] = [],
+): Promise<void> {
   lastPlans = plans;
   log.length = 0;
   setStatus(`${name}: en curso`);
-  await view.spin(plans);
+  await view.spin(plans, { anticipate });
   runs++;
   setStatus(`${name}: terminado`);
 }
@@ -197,6 +204,20 @@ const entries: Entry[] = [
       setStatus(
         `reel-stop-individual: terminado · ${log.filter((l) => l.startsWith('stop')).length} impactos`,
       );
+    },
+  },
+  {
+    id: 'reel-anticipation',
+    label: 'Anticipación: 2 balizas, los últimos rodillos tardan más',
+    group: 'group-reels',
+    run: async () => {
+      const plans = randomPlans().map((p, r) => ({
+        ...p,
+        final: p.final.map((id, f) =>
+          (r === 0 && f === 1) || (r === 2 && f === 3) ? 'beacon' : id,
+        ),
+      }));
+      await playSpin('reel-anticipation', plans, [3, 4]);
     },
   },
   {

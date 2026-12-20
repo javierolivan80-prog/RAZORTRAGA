@@ -125,8 +125,8 @@ describe('celebración honesta (win > coste)', () => {
 });
 
 describe('recordatorio de sesión', () => {
-  it('aparece cada 30 min y no se repite', () => {
-    const half = 30 * 60 * 1000;
+  it('aparece cada 15 min por defecto y no se repite', () => {
+    const half = 15 * 60 * 1000;
     expect(reminderDue(half - 1, 0)).toBe(false);
     expect(reminderDue(half, 0)).toBe(true);
     expect(reminderDue(half, 1)).toBe(false);

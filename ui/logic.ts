@@ -117,6 +117,27 @@ export function celebrationTier(winMc: number, stakeMc: number, capped: boolean)
   return 'win';
 }
 
+/**
+ * Celebración «como una tragaperras real» (modo realista): se mide contra la APUESTA BASE, no contra el
+ * coste, y cualquier premio > 0 suena y brilla, aunque sea menor que lo apostado (pérdida disfrazada)
+ * o menor que el precio de un bonus comprado. La capa de transparencia lo cuenta y lo explica.
+ */
+export function realisticTier(winMc: number, betMc: number, capped: boolean): Celebration {
+  if (capped) return 'max';
+  if (winMc <= 0 || betMc <= 0) return 'none';
+  const x = winMc / betMc;
+  if (x >= 1000) return 'max';
+  if (x >= 100) return 'mega';
+  if (x >= 20) return 'big';
+  if (x >= 5) return 'nice';
+  return 'win';
+}
+
+/** Mensaje «de tragaperras real»: solo el importe, sin decir si fue pérdida neta. */
+export function realisticMessage(winMc: number): string {
+  return winMc > 0 ? `¡GANAS ${formatCredits(winMc)}!` : 'Sin premio esta vez.';
+}
+
 /** Duración del conteo animado del premio (ms). */
 export function countUpMs(tier: Celebration): number {
   return { none: 0, win: 700, nice: 1400, big: 2400, mega: 3600, max: 5000 }[tier];
@@ -132,7 +153,10 @@ export function resultMessage(winMc: number, stakeMc: number): string {
   return `Premio: ${formatCredits(winMc)} (ganancia neta ${formatCredits(winMc - stakeMc)}).`;
 }
 
-export const REMINDER_INTERVAL_MS = 30 * 60 * 1000;
+/** Intervalo por defecto del aviso de realidad (configurable en el menú). */
+export const REMINDER_INTERVAL_MS = 15 * 60 * 1000;
+/** Opciones del aviso de realidad, en minutos. */
+export const REMINDER_CHOICES = [5, 10, 15, 30, 60] as const;
 
 /** ¿Toca mostrar el recordatorio de tiempo y resultado de la sesión? */
 export function reminderDue(
@@ -151,4 +175,150 @@ export function formatDuration(ms: number): string {
   const mm = String(m).padStart(2, '0');
   const ss = String(sec).padStart(2, '0');
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+// ---------------------------------------------------------------------------- «Ver la verdad»
+
+/** Lo mínimo del registro de la verdad que necesita el informe (ver engine/insight.ts). */
+export interface TruthInput {
+  rounds: number;
+  staked: number;
+  won: number;
+  hits: number;
+  netWins: number;
+  ldw: number;
+  ldwReturned: number;
+  ldwStaked: number;
+  nearMiss: number;
+  anticipations: number;
+  bonuses: number;
+  bonusBuys: number;
+  bonusBuyCost: number;
+  bonusBuyReturn: number;
+  turboRounds: number;
+  autoplayRounds: number;
+  slamStops: number;
+}
+
+export interface Trick {
+  id: string;
+  title: string;
+  count: number;
+  explain: string;
+}
+
+export interface TruthReport {
+  rounds: number;
+  playedMs: number;
+  /** € apostados (1 crédito ficticio = 1 €). */
+  stakedEur: number;
+  wonEur: number;
+  /** € de pérdida neta (negativo = ganancia). */
+  lossEur: number;
+  /** Pérdida esperada a largo plazo con lo apostado: apostado × (1 − RTP). */
+  expectedLossEur: number;
+  hitRate: number;
+  netWinRate: number;
+  spinsPerHour: number;
+  betEur: number;
+  /** Pérdida esperada en una hora a tu ritmo y con tu apuesta. */
+  lossPerHourEur: number;
+  /** Pérdida esperada jugando 1 h al día durante un año. */
+  lossPerYearEur: number;
+  tricks: Trick[];
+}
+
+/** 1 crédito ficticio = 1 000 mc = 1 € a efectos del informe. */
+export const mcToEur = (mc: number): number => mc / 1000;
+
+/** Ritmo de una sesión real si aún no hay datos (≈ 2,5 s por tirada, mínimo legal en el Reino Unido). */
+export const DEFAULT_SPINS_PER_HOUR = 1440;
+
+export function truthReport(
+  log: TruthInput,
+  playedMs: number,
+  betMc: number,
+  rtp: number,
+): TruthReport {
+  const hours = playedMs / 3_600_000;
+  const measured = hours > 0 && log.rounds >= 10 ? log.rounds / hours : 0;
+  const spinsPerHour = Math.round(measured > 0 ? Math.min(measured, 6000) : DEFAULT_SPINS_PER_HOUR);
+  const house = Math.max(0, 1 - rtp);
+  const betEur = mcToEur(betMc);
+  const lossPerHourEur = spinsPerHour * betEur * house;
+  const eur = (n: number): string => `${n.toFixed(2).replace('.', ',')} €`;
+  const tricks: Trick[] = [
+    {
+      id: 'decidido',
+      title: 'El resultado ya estaba decidido',
+      count: log.rounds,
+      explain:
+        'En cada tirada el generador aleatorio fija el resultado ANTES de que giren los rodillos. El giro, el suspense de las «?» y los volteos son teatro: nada de lo que hagas o veas cambia el premio.',
+    },
+  ];
+  const push = (t: Trick): void => {
+    if (t.count > 0) tricks.push(t);
+  };
+  push({
+    id: 'ldw',
+    title: 'Pérdidas disfrazadas de victoria',
+    count: log.ldw,
+    explain: `Sonó y brilló como un premio, pero devolvió menos (o lo mismo) de lo apostado. En esas rondas apostaste ${eur(mcToEur(log.ldwStaked))} y recuperaste ${eur(mcToEur(log.ldwReturned))}: perdiste ${eur(mcToEur(log.ldwStaked - log.ldwReturned))} mientras el juego lo celebraba.`,
+  });
+  push({
+    id: 'near',
+    title: 'Casi-premios',
+    count: log.nearMiss,
+    explain:
+      'Viste 2 balizas y faltó una para el bonus. «Casi» no significa que estés cerca: cada tirada es independiente y la probabilidad de la siguiente es la misma de siempre (≈ 1 de cada 180).',
+  });
+  push({
+    id: 'anticip',
+    title: 'Anticipación de rodillos',
+    count: log.anticipations,
+    explain:
+      'Con 2 balizas a la vista, los rodillos siguientes giraron más despacio con luz y sonido de tensión. El resultado ya estaba fijado: la espera solo sirve para engancharte.',
+  });
+  push({
+    id: 'turbo',
+    title: 'Turbo',
+    count: log.turboRounds,
+    explain:
+      'El turbo acorta las animaciones: más tiradas por hora significa perder más rápido. Por eso el Reino Unido lo prohibió en 2021.',
+  });
+  push({
+    id: 'auto',
+    title: 'Autoplay',
+    count: log.autoplayRounds,
+    explain:
+      'Las tiradas automáticas te quitan la decisión de cada apuesta y hacen perder la noción del gasto. También está prohibido en el Reino Unido desde 2021.',
+  });
+  push({
+    id: 'slam',
+    title: 'Parar los rodillos',
+    count: log.slamStops,
+    explain:
+      'Pulsar para parar da sensación de control, pero el resultado ya existía: solo acelera el juego.',
+  });
+  push({
+    id: 'buy',
+    title: 'Compra de bonus',
+    count: log.bonusBuys,
+    explain: `Pagaste ${eur(mcToEur(log.bonusBuyCost))} por ${log.bonusBuys} bonus y te devolvieron ${eur(mcToEur(log.bonusBuyReturn))}. De media un bonus comprado devuelve menos de lo que cuesta (≈ 96 %), aunque la animación lo celebre.`,
+  });
+  return {
+    rounds: log.rounds,
+    playedMs,
+    stakedEur: mcToEur(log.staked),
+    wonEur: mcToEur(log.won),
+    lossEur: mcToEur(log.staked - log.won),
+    expectedLossEur: mcToEur(log.staked) * house,
+    hitRate: log.rounds ? log.hits / log.rounds : 0,
+    netWinRate: log.rounds ? log.netWins / log.rounds : 0,
+    spinsPerHour,
+    betEur,
+    lossPerHourEur,
+    lossPerYearEur: lossPerHourEur * 365,
+    tricks,
+  };
 }

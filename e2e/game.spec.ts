@@ -35,6 +35,22 @@ const COVERED_CONTROLS = [
   'btn-bet-menu',
   'btn-bet-close',
   'bet-opt',
+  'help-jugarbien',
+  'help-fejar',
+  'btn-truth',
+  'btn-exit',
+  'btn-truth-close',
+  'btn-exit-confirm',
+  'help-truth-jugarbien',
+  'help-truth-fejar',
+  'btn-restart',
+  'help-bye-jugarbien',
+  'help-bye-fejar',
+  'reminder-truth',
+  'reminder-close',
+  'opt-realistic',
+  'opt-lowflash',
+  'opt-reminder',
 ];
 
 async function buy(page: Page, id: 'buy-fs' | 'buy-sfs'): Promise<void> {
@@ -149,7 +165,7 @@ test('el mensaje de resultado es veraz: dice si hay pérdida neta (sin disfrazar
   page,
 }) => {
   test.setTimeout(180_000);
-  await open(page, 'seed=21&speed=0&balance=1000');
+  await open(page, 'seed=21&speed=0&balance=1000&realistic=0');
   const seen = { none: 0, recover: 0, net: 0 };
   for (let i = 0; i < 40; i++) {
     await page.getByTestId('btn-spin').click();
@@ -187,15 +203,25 @@ test('compra de Free Spins: la celebración cuenta hasta el premio y deja el HUD
 });
 
 test('recordatorio de tiempo y resultado neto de la sesión', async ({ page }) => {
-  await open(page, 'seed=2&speed=0&balance=1000&reminder=1');
+  await open(page, 'seed=2&speed=0&balance=1000&reminder=2');
   await expect(page.getByTestId('reminder')).toBeHidden();
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(2200);
   await page.getByTestId('btn-spin').click();
   await waitIdle(page);
   await expect(page.getByTestId('reminder')).toBeVisible();
   await expect(page.getByTestId('reminder')).toContainText('Llevas');
   await expect(page.getByTestId('reminder')).toContainText('Resultado neto de la sesión');
+  await expect(page.getByTestId('reminder')).toContainText('con dinero real');
   await expect(page.getByTestId('session-stats')).toContainText('Tiempo de sesión');
+  // «Ver la verdad» desde el aviso; «Seguir» lo cierra.
+  await page.getByTestId('reminder-truth').click();
+  await expect(page.getByTestId('reminder')).toBeHidden();
+  await expect(page.getByTestId('truth')).toBeVisible();
+  await page.getByTestId('btn-truth-close').click();
+  // Vuelve a aparecer en el siguiente intervalo; «Seguir» lo cierra.
+  await expect(page.getByTestId('reminder')).toBeVisible({ timeout: 6000 });
+  await page.getByTestId('reminder-close').click();
+  await expect(page.getByTestId('reminder')).toBeHidden();
 });
 
 test('cambio de apuesta con límites', async ({ page }) => {
@@ -618,4 +644,198 @@ test('auditoría de UI: todo control interactivo tiene función y test', async (
   // Y cada control cubierto existe (no hay tests de controles fantasma).
   const ids = controls.map((c) => c.testid);
   for (const id of COVERED_CONTROLS) expect(ids).toContain(id);
+});
+
+// ------------------------------------------------------------------ capa de transparencia
+
+const num = (s: string | null): number => credits((s ?? '').replace(/[^\d.,-]/g, ''));
+
+/** Lee el historial (coste y premio de cada ronda). */
+async function historyRows(page: Page): Promise<{ stake: number; win: number }[]> {
+  await openMenu(page);
+  const rows = await page
+    .locator('#history-body tr')
+    .evaluateAll((trs) =>
+      trs.map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent)),
+    );
+  await closeMenu(page);
+  return rows.map((c) => ({ stake: num(c[2] ?? ''), win: num(c[3] ?? '') }));
+}
+
+test('modo realista: las pérdidas disfrazadas se celebran y el panel las cuenta con exactitud', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const errors = await open(page, 'seed=21&speed=0&balance=1000&realistic=1');
+  let ldwMsgs = 0;
+  for (let i = 0; i < 40; i++) {
+    await page.getByTestId('btn-spin').click();
+    await waitIdle(page);
+    const msg = (await page.getByTestId('message').textContent()) ?? '';
+    // En modo realista nunca se dice «pérdida neta»: solo el importe, como en una tragaperras real.
+    expect(msg).not.toContain('pérdida neta');
+    if (msg.includes('¡GANAS')) ldwMsgs++;
+  }
+  const rows = await historyRows(page);
+  const staked = rows.reduce((a, r) => a + r.stake, 0);
+  const won = rows.reduce((a, r) => a + r.win, 0);
+  const ldw = rows.filter((r) => r.win > 0 && r.win <= r.stake).length;
+  expect(ldw).toBeGreaterThan(0);
+  expect(ldwMsgs).toBeGreaterThanOrEqual(ldw);
+  await expect(page.getByTestId('ts-rounds')).toHaveText(String(rows.length));
+  expect(num(await page.getByTestId('ts-staked').textContent())).toBeCloseTo(staked, 2);
+  expect(num(await page.getByTestId('ts-net').textContent())).toBeCloseTo(
+    Math.abs(staked - won),
+    2,
+  );
+  await expect(page.getByTestId('ts-ldw')).toHaveText(String(ldw));
+  expect(errors).toEqual([]);
+});
+
+test('«Ver la verdad»: euros reales, proyección y trucos que actuaron', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = await open(page, 'seed=21&speed=0&balance=1000');
+  for (let i = 0; i < 30; i++) {
+    await page.getByTestId('btn-spin').click();
+    await waitIdle(page);
+  }
+  await page.getByTestId('btn-turbo').click();
+  await page.getByTestId('btn-spin').click();
+  await waitIdle(page);
+  const net = num(await page.getByTestId('ts-net').textContent());
+  await page.getByTestId('btn-truth').click();
+  await expect(page.getByTestId('truth')).toBeVisible();
+  const loss = page.getByTestId('truth-loss');
+  await expect(loss).toContainText('€');
+  expect(num(await loss.textContent())).toBeCloseTo(net, 2);
+  await expect(page.getByTestId('truth-projection')).toContainText('por hora');
+  await expect(page.getByTestId('truth-projection')).toContainText('al año');
+  const tricks = page.getByTestId('truth-tricks');
+  await expect(tricks.locator('[data-trick="decidido"]')).toBeVisible();
+  await expect(tricks.locator('[data-trick="ldw"]')).toBeVisible();
+  await expect(tricks.locator('[data-trick="turbo"]')).toContainText('1 vez');
+  await expect(page.getByTestId('help-truth-jugarbien')).toHaveAttribute('href', /jugarbien\.es/);
+  await expect(page.getByTestId('help-truth-fejar')).toHaveAttribute('href', /fejar\.org/);
+  await page.getByTestId('btn-truth-close').click();
+  await expect(page.getByTestId('truth')).toBeHidden();
+  await page.getByTestId('btn-turbo').click();
+  expect(errors).toEqual([]);
+});
+
+test('Salir: resumen final, sesión cerrada y sesión nueva limpia', async ({ page }) => {
+  const errors = await open(page, 'seed=4&speed=0&balance=1000');
+  await page.getByTestId('btn-spin').click();
+  await waitIdle(page);
+  await page.getByTestId('btn-exit').click();
+  await expect(page.getByTestId('truth')).toBeVisible();
+  await page.getByTestId('btn-exit-confirm').click();
+  await expect(page.getByTestId('goodbye')).toBeVisible();
+  await expect(page.getByTestId('goodbye-body')).toContainText('Con dinero real');
+  await expect(page.getByTestId('help-bye-jugarbien')).toBeVisible();
+  await expect(page.getByTestId('help-bye-fejar')).toBeVisible();
+  // La máquina queda inerte mientras se muestra el resumen.
+  await expect(page.locator('main')).toHaveAttribute('inert', '');
+  await page.getByTestId('btn-restart').click();
+  await expect(page.getByTestId('goodbye')).toBeHidden();
+  await expect(page.getByTestId('ts-rounds')).toHaveText('0');
+  await expect(page.getByTestId('balance')).toHaveText('1.000,00');
+  expect(errors).toEqual([]);
+});
+
+test('estado tras recargar: saldo, contadores y tiempo se conservan, también a mitad de ronda', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // Sin ?balance la sesión se guarda; cada test de Playwright empieza con almacenamiento vacío.
+  const errors = await open(page, 'seed=8&speed=0');
+  await expect(page.getByTestId('balance')).toHaveText('10,00');
+  for (let i = 0; i < 4; i++) {
+    await page.getByTestId('btn-spin').click();
+    await waitIdle(page);
+  }
+  const bal = await balance(page);
+  const staked = await page.getByTestId('ts-staked').textContent();
+  await page.reload();
+  await expect(page.getByTestId('btn-spin')).toHaveText('Girar');
+  await expect(page.getByTestId('balance')).toHaveText(bal.toFixed(2).replace('.', ','));
+  await expect(page.getByTestId('ts-rounds')).toHaveText('4');
+  await expect(page.getByTestId('ts-staked')).toHaveText(staked ?? '');
+  await expect(page.getByTestId('message')).toContainText('Sesión recuperada');
+  // Recarga a mitad de una ronda animada: la apuesta ya está cobrada y el premio abonado.
+  await page.goto('/?seed=8&speed=1');
+  await expect(page.getByTestId('btn-spin')).toHaveText('Girar');
+  await page.getByTestId('btn-spin').click();
+  await page.waitForTimeout(300);
+  await page.reload();
+  await expect(page.getByTestId('btn-spin')).toHaveText('Girar');
+  await expect(page.getByTestId('ts-rounds')).toHaveText('5');
+  // Invariante: saldo = 10 − pérdida neta (sin recargas).
+  const after = await balance(page);
+  const netText = (await page.getByTestId('ts-net').textContent()) ?? '';
+  const net = num(netText) * (netText.includes('ganas') ? -1 : 1);
+  expect(after).toBeCloseTo(10 - net, 2);
+  expect(errors).toEqual([]);
+});
+
+test('tiradas rápidas: doble clic y clics repetidos en turbo no duplican cobros', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors = await open(page, 'seed=12&speed=1&balance=1000');
+  await page.getByTestId('btn-spin').dblclick();
+  await waitIdle(page);
+  await expect(page.getByTestId('ts-rounds')).toHaveText('1');
+  const netText = (await page.getByTestId('ts-net').textContent()) ?? '';
+  const netSigned = num(netText) * (netText.includes('ganas') ? -1 : 1);
+  expect(await balance(page)).toBeCloseTo(1000 - netSigned, 2);
+  await page.getByTestId('btn-turbo').click();
+  for (let i = 0; i < 12; i++) await page.getByTestId('btn-spin').click({ delay: 10 });
+  await waitIdle(page);
+  const rows = await historyRows(page);
+  await expect(page.getByTestId('ts-rounds')).toHaveText(String(rows.length));
+  const staked = rows.reduce((a, r) => a + r.stake, 0);
+  const won = rows.reduce((a, r) => a + r.win, 0);
+  expect(await balance(page)).toBeCloseTo(1000 - staked + won, 2);
+  // Cada clic durante un giro cuenta como «parar los rodillos» en la verdad.
+  await page.getByTestId('btn-truth').click();
+  await expect(page.getByTestId('truth-tricks').locator('[data-trick="slam"]')).toBeVisible();
+  await page.getByTestId('btn-truth-close').click();
+  await page.getByTestId('btn-turbo').click();
+  expect(errors).toEqual([]);
+});
+
+test('opciones: reducir destellos, modo realista e intervalo del aviso se recuerdan', async ({
+  page,
+}) => {
+  const errors = await open(page);
+  await openMenu(page);
+  await page.getByTestId('opt-lowflash').check();
+  await page.getByTestId('opt-realistic').uncheck();
+  await page.getByTestId('opt-reminder').selectOption('30');
+  await closeMenu(page);
+  await page.getByTestId('btn-spin').click();
+  await waitIdle(page);
+  await page.goto('/?seed=42&speed=0&balance=1000');
+  await openMenu(page);
+  await expect(page.getByTestId('opt-lowflash')).toBeChecked();
+  await expect(page.getByTestId('opt-realistic')).not.toBeChecked();
+  await expect(page.getByTestId('opt-reminder')).toHaveValue('30');
+  await page.getByTestId('opt-lowflash').uncheck();
+  await page.getByTestId('opt-realistic').check();
+  await closeMenu(page);
+  expect(errors).toEqual([]);
+});
+
+test('aviso +18 y enlaces de ayuda siempre visibles', async ({ page }) => {
+  await open(page);
+  await expect(page.getByTestId('disclaimer')).toContainText('Solo +18');
+  await expect(page.getByTestId('help-jugarbien')).toBeVisible();
+  await expect(page.getByTestId('help-jugarbien')).toHaveAttribute(
+    'href',
+    'https://www.jugarbien.es/',
+  );
+  await expect(page.getByTestId('help-fejar')).toHaveAttribute('href', 'https://fejar.org/');
+  await expect(page.getByTestId('btn-exit')).toBeVisible();
+  await expect(page.getByTestId('btn-truth')).toBeVisible();
+  await expect(page.getByTestId('truth-strip')).toBeVisible();
 });

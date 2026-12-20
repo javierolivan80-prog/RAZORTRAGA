@@ -8,6 +8,7 @@ export type PresentationEvent =
   | { type: 'reelAccelerated'; reel: number }
   | { type: 'reelStop'; reel: number; symbols: readonly string[] }
   | { type: 'allReelsStopped' }
+  | { type: 'anticipation'; reel: number }
   | { type: 'bonusTitleLand'; index: number; total: number }
   | { type: 'bonusLine'; index: number }
   | { type: 'bonusBoom' }

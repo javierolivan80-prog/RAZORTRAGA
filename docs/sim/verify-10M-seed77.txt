@@ -1,0 +1,44 @@
+
+> nebula-rift@0.1.0 sim
+> tsx scripts/sim.ts --spins 10000000 --seed 77 --workers 4 --verify
+
+Nebula Rift — simulación Monte Carlo
+  modo=spin  rondas=10.000.000  semilla=77  hilos=4  tiempo=32.6 s
+
+  RTP                 96.890 %   (IC95 95.626 % – 98.155 %, EE 0.645 %)
+    líneas base       16.437 %
+    cometas base      11.117 %
+    Free Spins        53.847 %
+    Super Free Spins  15.489 %
+  Hit frequency       25.91 %
+    ganancia neta     6.30 %   (premio > coste)
+    pérdida disfrazada 19.61 %  (0 < premio ≤ coste: suena a premio, es pérdida)
+  Casi-premios        6.31 %   (2 balizas sin bonus)
+  Volatilidad (σ)     20.40 × coste por ronda
+  Free Spins          1 de cada 180.0   media 96.90x
+  Super Free Spins    1 de cada 1541.1   media 238.69x
+  Tiradas por bonus   8.29
+  Máx. premio         10000.00x   (rondas en tope: 2)
+
+  Distribución de premios (x apuesta)
+    tramo                 rondas          prob.        aporte RTP
+    0                       7408519     74.0852 %      0.000 %
+    [0x, 1x)                1832176     18.3218 %      6.395 %
+    [1x, 2x)                 364437      3.6444 %      4.589 %
+    [2x, 5x)                 244981      2.4498 %      7.048 %
+    [5x, 10x)                 69859      0.6986 %      4.418 %
+    [10x, 20x)                28155      0.2815 %      3.597 %
+    [20x, 50x)                21056      0.2106 %      6.293 %
+    [50x, 100x)               12249      0.1225 %      8.547 %
+    [100x, 250x)              11838      0.1184 %     18.410 %
+    [250x, 500x)               4385      0.0439 %     15.136 %
+    [500x, 1000x)              1694      0.0169 %     11.494 %
+    [1000x, 2500x)              578      0.0058 %      8.286 %
+    [2500x, 5000x)               65      0.0006 %      2.091 %
+    [5000x, 10000x)               6      0.0001 %      0.386 %
+    ≥10000x                       2      0.0000 %      0.200 %
+
+  Verificación contra el diseño
+    OK   RTP dentro del IC 99 %: objetivo 96.27 %, IC99 95.23–98.55 %
+    OK   Frecuencia de Free Spins: 1/180.0 frente a 1/180 (±5 %)
+    OK   Frecuencia de Super Free Spins: 1/1541.1 frente a 1/1543 (±15 %)

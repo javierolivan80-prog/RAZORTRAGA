@@ -161,3 +161,17 @@ export const GAME_CONFIG: GameConfig = {
     { key: 'X7', text: 'Apuesta Boost ×1,2 (dato PARCIAL, 1 fuente)' },
   ],
 };
+
+/**
+ * Objetivos de diseño que el simulador verifica (`npm run sim -- --verify`).
+ * RTP: objetivo del brief (96,27 % ± 0,5 pp). Frecuencias: las calibradas en docs/CALIBRATION.md §0.
+ */
+export const DESIGN_TARGETS = {
+  rtp: 0.9627,
+  rtpTolerance: 0.005,
+  fsPerRound: 1 / 180,
+  sfsPerRound: 1 / 1543,
+  /** Tolerancia relativa de las frecuencias de bonus. */
+  fsRelTolerance: 0.05,
+  sfsRelTolerance: 0.15,
+} as const;

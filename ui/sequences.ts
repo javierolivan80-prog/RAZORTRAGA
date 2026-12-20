@@ -93,14 +93,18 @@ export class Sequences {
       onValue: (k) => {
         while (nextBeat < beats.length && k >= (beats[nextBeat] ?? 2)) {
           v.bus.emit({ type: 'suspenseBeat', index: nextBeat, total: beats.length });
-          for (const t of targets)
-            v.fx.glow(
-              t.sprite.x,
-              t.sprite.y,
-              CELL * (1.2 + 0.35 * nextBeat),
-              0xe056fd,
-              0.35 + 0.1 * nextBeat,
-            );
+          // Accesibilidad (WCAG 2.3.1): el sonido late cada vez más rápido, pero la luz solo destella
+          // en golpes separados ≥ 0,4 s (≤ 3 destellos/s) y nunca con «Reducir destellos».
+          const lit = intense ? [0, 1, 3] : [0, 1, 2];
+          if (v.fx.flashScale >= 1 && lit.includes(nextBeat))
+            for (const t of targets)
+              v.fx.glow(
+                t.sprite.x,
+                t.sprite.y,
+                CELL * (1.2 + 0.35 * nextBeat),
+                0xe056fd,
+                0.35 + 0.1 * nextBeat,
+              );
           nextBeat++;
         }
         // Latido: pico justo tras cada golpe, más fuerte según avanza.

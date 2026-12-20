@@ -96,6 +96,48 @@ export class GameSession {
     this.statsData = emptyStats();
   }
 
+  /**
+   * Restaura una sesión guardada (p. ej. tras recargar la página). Valida la invariante
+   * saldo = inicial + recargas − apostado + ganado; si no cuadra, lanza RangeError.
+   */
+  static restore(game: CompiledGame, rng: Rng, snap: unknown): GameSession {
+    const bad = (why: string): never => {
+      throw new RangeError(`Sesión guardada inválida: ${why}`);
+    };
+    if (typeof snap !== 'object' || snap === null) return bad('no es un objeto');
+    const o = snap as Record<string, unknown>;
+    const int = (v: unknown, name: string): number =>
+      typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : bad(name);
+    const initial = int(o['initialBalance'], 'initialBalance');
+    const balance = int(o['balance'], 'balance');
+    const topUps = int(o['topUps'], 'topUps');
+    const st = o['stats'];
+    if (typeof st !== 'object' || st === null) return bad('stats');
+    const so = st as Record<string, unknown>;
+    const stats: SessionStats = {
+      rounds: int(so['rounds'], 'rounds'),
+      totalStaked: int(so['totalStaked'], 'totalStaked'),
+      totalWon: int(so['totalWon'], 'totalWon'),
+      wins: int(so['wins'], 'wins'),
+      bonuses: int(so['bonuses'], 'bonuses'),
+      biggestWin: int(so['biggestWin'], 'biggestWin'),
+      biggestWinX:
+        typeof so['biggestWinX'] === 'number' &&
+        Number.isFinite(so['biggestWinX']) &&
+        so['biggestWinX'] >= 0
+          ? so['biggestWinX']
+          : bad('biggestWinX'),
+    };
+    if (balance !== initial + topUps - stats.totalStaked + stats.totalWon)
+      bad('el saldo no cuadra');
+    if (stats.wins > stats.rounds || stats.bonuses > stats.rounds) bad('contadores incoherentes');
+    const sess = new GameSession(game, rng, initial);
+    sess.balanceMc = balance;
+    sess.topUpsMc = topUps;
+    sess.statsData = stats;
+    return sess;
+  }
+
   snapshot(): SessionSnapshot {
     return {
       balance: this.balanceMc,

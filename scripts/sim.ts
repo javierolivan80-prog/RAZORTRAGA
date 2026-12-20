@@ -7,7 +7,7 @@
 import { availableParallelism } from 'node:os';
 import { writeFileSync } from 'node:fs';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { GAME_CONFIG } from '../config/game.ts';
+import { DESIGN_TARGETS, GAME_CONFIG } from '../config/game.ts';
 import {
   Xoshiro128ss,
   addRound,
@@ -38,9 +38,45 @@ export function runJob(job: Job): SimStats {
   const stats = emptyStats();
   const bet = GAME_CONFIG.bet.levels[0] ?? 100;
   for (let i = 0; i < job.spins; i++) {
-    addRound(stats, playRound(game, rng, { bet, mode: job.mode, boost: job.boost }));
+    addRound(stats, playRound(game, rng, { bet, mode: job.mode, boost: job.boost }), game);
   }
   return stats;
+}
+
+export interface Verdict {
+  ok: boolean;
+  checks: { name: string; ok: boolean; detail: string }[];
+}
+
+/**
+ * Comprueba la simulación (modo spin sin boost) contra los objetivos de diseño.
+ * RTP: el objetivo debe caer dentro del IC 99 % medido y la media medida a ≤ tolerancia + 2,58·EE
+ * (con σ ≈ 20× el coste, 10 M de rondas dan un EE ≈ 0,6 pp: la tolerancia de diseño sola no es comprobable).
+ */
+export function verify(sum: SimSummary): Verdict {
+  const t = DESIGN_TARGETS;
+  const z99 = 2.576;
+  const lo = sum.rtp - z99 * sum.rtpStdErr;
+  const hi = sum.rtp + z99 * sum.rtpStdErr;
+  const rel = (got: number, want: number): number => Math.abs(got - want) / want;
+  const checks = [
+    {
+      name: 'RTP dentro del IC 99 %',
+      ok: t.rtp >= lo && t.rtp <= hi,
+      detail: `objetivo ${(t.rtp * 100).toFixed(2)} %, IC99 ${(lo * 100).toFixed(2)}–${(hi * 100).toFixed(2)} %`,
+    },
+    {
+      name: 'Frecuencia de Free Spins',
+      ok: rel(sum.fsFrequency, t.fsPerRound) <= t.fsRelTolerance,
+      detail: `1/${(1 / sum.fsFrequency).toFixed(1)} frente a 1/${(1 / t.fsPerRound).toFixed(0)} (±${t.fsRelTolerance * 100} %)`,
+    },
+    {
+      name: 'Frecuencia de Super Free Spins',
+      ok: rel(sum.sfsFrequency, t.sfsPerRound) <= t.sfsRelTolerance,
+      detail: `1/${(1 / sum.sfsFrequency).toFixed(1)} frente a 1/${(1 / t.sfsPerRound).toFixed(0)} (±${t.sfsRelTolerance * 100} %)`,
+    },
+  ];
+  return { ok: checks.every((c) => c.ok), checks };
 }
 
 function parseArgs(argv: string[]): Job & { workers: number; json: string | null } {
@@ -73,6 +109,9 @@ export function formatReport(sum: SimSummary, job: Job & { workers: number }, ms
     `    Free Spins        ${pct(sum.rtpFS)}`,
     `    Super Free Spins  ${pct(sum.rtpSFS)}`,
     `  Hit frequency       ${pct(sum.hitFrequency, 2)}`,
+    `    ganancia neta     ${pct(sum.netWinRate, 2)}   (premio > coste)`,
+    `    pérdida disfrazada ${pct(sum.ldwRate, 2)}  (0 < premio ≤ coste: suena a premio, es pérdida)`,
+    `  Casi-premios        ${pct(sum.nearMissRate, 2)}   (2 balizas sin bonus)`,
     `  Volatilidad (σ)     ${sum.stdDev.toFixed(2)} × coste por ronda`,
     `  Free Spins          ${oneIn(sum.fsFrequency)}   media ${sum.avgFsWinX.toFixed(2)}x`,
     `  Super Free Spins    ${oneIn(sum.sfsFrequency)}   media ${sum.avgSfsWinX.toFixed(2)}x`,
@@ -120,6 +159,12 @@ async function main(): Promise<void> {
   const total = parts.reduce(mergeStats, emptyStats());
   const sum = summarize(total);
   console.log(formatReport(sum, args, performance.now() - t0));
+  if (process.argv.includes('--verify')) {
+    const v = verify(sum);
+    console.log('\n  Verificación contra el diseño');
+    for (const c of v.checks) console.log(`    ${c.ok ? 'OK ' : 'FALLO'}  ${c.name}: ${c.detail}`);
+    if (!v.ok) process.exitCode = 1;
+  }
   if (args.json) writeFileSync(args.json, JSON.stringify({ args, summary: sum }, null, 2));
 }
 

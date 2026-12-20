@@ -24,7 +24,8 @@ export type Sfx =
   | 'respin'
   | 'heartbeat'
   | 'riser'
-  | 'slam';
+  | 'slam'
+  | 'tension';
 
 export class SynthAudio {
   private ctx: AudioContext | null = null;
@@ -217,6 +218,12 @@ export class SynthAudio {
         this.tone(140, 0, 1.3, 'sawtooth', 0.06, 900);
         this.tone(280, 0, 1.3, 'triangle', 0.08, 1800);
         this.noise(0, 1.3, 1800, 0.06);
+        break;
+      case 'tension':
+        // Zumbido que sube mientras el rodillo en anticipación sigue girando.
+        this.tone(220, 0, 1.1, 'sawtooth', 0.07, 660);
+        this.tone(330, 0, 1.1, 'triangle', 0.1, 990);
+        this.tone(55, 0, 1.1, 'sine', 0.25, 70);
         break;
       case 'slam':
         this.tone(70, 0, 0.6, 'sine', 0.8, 30);

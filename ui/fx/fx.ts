@@ -53,6 +53,11 @@ function rand(a: number, b: number): number {
 
 export class FxSystem {
   readonly layer = new Container();
+  /**
+   * Factor de intensidad de destellos (1 = normal). Con «Reducir destellos» baja a 0,15: los flashes de
+   * pantalla completa casi desaparecen y las ráfagas de rayos pasan a resplandor suave.
+   */
+  flashScale = 1;
   private readonly particles: Particle[] = [];
   private readonly free: Sprite[] = [];
   private readonly temp = new Set<Sprite>();
@@ -174,6 +179,8 @@ export class FxSystem {
 
   /** Destello a pantalla completa (se desvanece). */
   flash(color = 0xffffff, alpha = 0.5, duration = 0.35): void {
+    alpha *= this.flashScale;
+    if (alpha < 0.02) return;
     const s = this.addTemp(this.tex.square, this.world.w / 2, this.world.h / 2, color);
     s.width = this.world.w;
     s.height = this.world.h;
@@ -217,7 +224,7 @@ export class FxSystem {
 
   /** Ráfaga de rayos de luz giratoria. */
   lightBurst(x: number, y: number, color = 0xfff3a0, size = 520, duration = 0.9): void {
-    if (!this.quality().heavyLight) {
+    if (!this.quality().heavyLight || this.flashScale < 1) {
       this.glow(x, y, size * 0.7, color, duration);
       return;
     }

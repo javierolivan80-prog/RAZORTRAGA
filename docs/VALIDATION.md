@@ -1,19 +1,20 @@
 # Informe de validación — Nebula Rift
 
-> Fecha: 2026-12-20 · Config `0.3.0` (monedas con valor, Colector con respin, Multi) · Node 22 · Chromium (Playwright 1.63)
+> Fecha: 2026-12-20 · Config `0.3.0` (monedas con valor, Colector con respin, Multi) + interfaz v0.4 (realismo y capa de transparencia) · Node 22 · Chromium (Playwright 1.63)
 > Créditos ficticios. Solo +18. Sin dinero real ni premios reales.
 
 ## 1. Resumen
 
-| Comprobación                                                      | Comando                                                             | Resultado                                                          |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Tests unitarios, golden, propiedades, estadísticos                | `npm test`                                                          | **216/216** ✅                                                     |
-| E2E (escritorio + móvil Pixel 7)                                  | `npm run e2e`                                                       | **84/84** ✅ (juego + galería × 2 dispositivos)                    |
-| Tipado estricto (sin `any`)                                       | `npm run typecheck`                                                 | ✅ 0 errores                                                       |
-| Lint (`typescript-eslint` strict-type-checked, `no-explicit-any`) | `npm run lint`                                                      | ✅ 0 errores                                                       |
-| Formato                                                           | `npm run format:check`                                              | ✅                                                                 |
-| Build de producción                                               | `npm run build`                                                     | ✅ (PixiJS en trozos; mayor 145 kB / 43 kB gzip)                   |
-| Simulación                                                        | `npm run calibrate -- --base 20000000 --bonus 2000000 --seed 31337` | base 96,53 · Boost 96,25 · FS 96,36 · SFS 96,19 % (CALIBRATION §0) |
+| Comprobación                                                      | Comando                                                             | Resultado                                                                        |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Tests unitarios, golden, propiedades, estadísticos                | `npm test`                                                          | **230/230** ✅                                                                   |
+| E2E (escritorio + móvil Pixel 7)                                  | `npm run e2e`                                                       | **100/100** ✅ (juego + galería × 2 dispositivos)                                |
+| Tipado estricto (sin `any`)                                       | `npm run typecheck`                                                 | ✅ 0 errores                                                                     |
+| Lint (`typescript-eslint` strict-type-checked, `no-explicit-any`) | `npm run lint`                                                      | ✅ 0 errores                                                                     |
+| Formato                                                           | `npm run format:check`                                              | ✅                                                                               |
+| Build de producción                                               | `npm run build`                                                     | ✅ (PixiJS en trozos; mayor 145 kB / 43 kB gzip)                                 |
+| Simulación                                                        | `npm run calibrate -- --base 20000000 --bonus 2000000 --seed 31337` | base 96,53 · Boost 96,25 · FS 96,36 · SFS 96,19 % (CALIBRATION §0)               |
+| Verificación de 10 M (×2 semillas)                                | `npm run sim -- --spins 10000000 --seed 2026 --verify`              | RTP en IC99, FS 1/179–1/180, SFS 1/1523–1/1541: OK (`docs/sim/verify-10M-*.txt`) |
 
 ## 2. Requisitos del encargo → evidencia
 

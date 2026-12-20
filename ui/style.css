@@ -804,7 +804,7 @@ body.cabinet {
 }
 body.cabinet {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr);
   min-height: 100dvh;
   height: 100dvh;
   overflow: hidden;
@@ -1256,4 +1256,171 @@ button.bet-center:hover:not(:disabled) {
   background: linear-gradient(180deg, #ffe066, #e0a800);
   color: #1a1000;
   border-color: #fff3a0;
+}
+
+/* ------------------------------------------------------------------ capa de transparencia */
+.help-links {
+  margin-left: 0.6rem;
+  white-space: nowrap;
+}
+.help-links a,
+.help-box a,
+.goodbye a {
+  color: #ffd9d9;
+  font-weight: 700;
+}
+.truth-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0.75rem;
+  background: rgba(5, 8, 20, 0.78);
+  border-block: 1px solid rgba(255, 211, 42, 0.25);
+  font-size: 0.8rem;
+}
+.truth-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.9rem;
+  margin: 0;
+}
+.truth-stats > div {
+  display: flex;
+  gap: 0.3rem;
+  align-items: baseline;
+}
+.truth-stats dt {
+  color: var(--muted);
+}
+.truth-stats dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ts-net dd {
+  color: #ff8a8a;
+}
+.ts-net dd.gain {
+  color: #7bed9f;
+}
+.ts-trick dd {
+  color: #ffd32a;
+}
+.ts-trick dd {
+  display: inline-block;
+}
+.truth-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+.truth-btn,
+.exit-btn,
+.reminder-actions button {
+  min-height: 32px;
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.truth-btn {
+  background: #ffd32a;
+  color: #1a1300;
+  border: 0;
+}
+.exit-btn {
+  background: transparent;
+  color: #ffb3b3;
+  border: 1px solid #ff6b6b;
+}
+.reminder-actions {
+  display: flex;
+  gap: 0.4rem;
+  justify-content: flex-end;
+  margin-top: 0.4rem;
+}
+.machine .reminder p {
+  margin: 0;
+}
+.options {
+  border: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+#truth-body .truth-big {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: #ff8a8a;
+  margin: 0.25rem 0 0.5rem;
+}
+#truth-body .truth-big.gain {
+  color: #7bed9f;
+}
+#truth-body dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.2rem 0.8rem;
+}
+#truth-body dt {
+  color: var(--muted);
+}
+#truth-body dd {
+  margin: 0;
+  font-weight: 700;
+}
+#truth-body .tricks {
+  padding-left: 1.1rem;
+}
+#truth-body .tricks li {
+  margin-bottom: 0.45rem;
+}
+.help-box {
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: #3b0d0d;
+  border: 1px solid #ff6b6b;
+}
+.truth-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.75rem;
+}
+.goodbye {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: auto;
+  padding: 2rem 1rem;
+  background: var(--bg);
+  text-align: center;
+}
+.goodbye > * {
+  max-width: 40rem;
+  margin-inline: auto;
+}
+.goodbye[hidden] {
+  display: none;
+}
+@media (max-width: 760px) {
+  .help-links {
+    display: block;
+    margin: 0;
+  }
+  .truth-strip {
+    padding: 0.2rem 0.4rem;
+    font-size: 0.7rem;
+    gap: 0.3rem;
+  }
+  .truth-stats {
+    gap: 0 0.5rem;
+  }
+  .truth-btn,
+  .exit-btn {
+    min-height: 30px;
+    padding: 0.1rem 0.5rem;
+    font-size: 0.72rem;
+  }
 }

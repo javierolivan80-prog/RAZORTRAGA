@@ -37,6 +37,37 @@ const runs = async (page: Page): Promise<number> =>
   Number((await page.getByTestId('gallery-status').getAttribute('data-runs')) ?? 0);
 
 test.describe('galería: rodillos', () => {
+  test('anticipación: con 2 balizas, los rodillos 4 y 5 entran en tensión uno a uno y paran más tarde', async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const errors = await open(page);
+    const t0 = Date.now();
+    await page.getByTestId('g-reel-spin').click();
+    await expect.poll(() => runs(page), { timeout: 20_000 }).toBe(1);
+    const normal = Date.now() - t0;
+    const t1 = Date.now();
+    await page.getByTestId('g-reel-anticipation').click();
+    await expect.poll(() => runs(page), { timeout: 30_000 }).toBe(2);
+    const anticip = Date.now() - t1;
+    const log = await page.evaluate(() => window.__gallery.log());
+    const at = (e: string): number => log.indexOf(e);
+    expect(at('anticipation:3')).toBeGreaterThan(at('stop:2'));
+    expect(at('stop:3')).toBeGreaterThan(at('anticipation:3'));
+    expect(at('anticipation:4')).toBeGreaterThan(at('stop:3'));
+    expect(at('stop:4')).toBeGreaterThan(at('anticipation:4'));
+    expect(log.filter((e) => e.startsWith('anticipation'))).toHaveLength(2);
+    // Las balizas y el resto del plan aterrizan igual: la anticipación no cambia el resultado.
+    const vis = await page.evaluate(() => window.__gallery.visible());
+    const plans = await page.evaluate(() => window.__gallery.plans());
+    expect(vis).toEqual(plans);
+    expect(vis[0]?.[1]).toBe('beacon');
+    expect(vis[2]?.[3]).toBe('beacon');
+    // El último rodillo gira 2,2 s más (1,1 s por cada rodillo en anticipación) que en un giro normal.
+    expect(anticip - normal).toBeGreaterThan(1000);
+    expect(errors).toEqual([]);
+  });
+
   test('giro completo repetido 4 veces: aterriza exactamente en el plan, sin errores', async ({
     page,
   }) => {

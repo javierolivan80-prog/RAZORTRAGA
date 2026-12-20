@@ -14,7 +14,25 @@
   <body class="cabinet">
     <p class="disclaimer" role="note" data-testid="disclaimer">
       <strong>Créditos ficticios · Solo +18 · Sin dinero real.</strong>
-      <span class="disclaimer-more">Simulador de entretenimiento sin premios reales.</span>
+      <span class="disclaimer-more">Simulador educativo sin premios reales.</span>
+      <span class="help-links"
+        >¿Te preocupa tu juego?
+        <a
+          href="https://www.jugarbien.es/"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="help-jugarbien"
+          >Jugar con Responsabilidad</a
+        >
+        ·
+        <a
+          href="https://fejar.org/"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="help-fejar"
+          >FEJAR</a
+        ></span
+      >
     </p>
     <header class="topbar">
       <h1>
@@ -61,6 +79,50 @@
       </div>
     </header>
 
+    <section class="truth-strip" data-testid="truth-strip" aria-label="Panel de sesión (la verdad)">
+      <dl class="truth-stats">
+        <div>
+          <dt>Tiradas</dt>
+          <dd id="ts-rounds" data-testid="ts-rounds">0</dd>
+        </div>
+        <div>
+          <dt>Tiempo</dt>
+          <dd id="ts-time" data-testid="ts-time">00:00</dd>
+        </div>
+        <div>
+          <dt>Apostado</dt>
+          <dd id="ts-staked" data-testid="ts-staked">0,00</dd>
+        </div>
+        <div class="ts-net">
+          <dt>Pérdida neta</dt>
+          <dd id="ts-net" data-testid="ts-net">0,00</dd>
+        </div>
+        <div
+          class="ts-trick"
+          title="Rondas que sonaron a premio pero devolvieron menos (o lo mismo) de lo apostado"
+        >
+          <dt>Disfrazadas</dt>
+          <dd id="ts-ldw" data-testid="ts-ldw">0</dd>
+        </div>
+        <div class="ts-trick" title="Rondas con 2 balizas: «casi» bonus">
+          <dt>Casi-premios</dt>
+          <dd id="ts-near" data-testid="ts-near">0</dd>
+        </div>
+      </dl>
+      <div class="truth-actions">
+        <button
+          type="button"
+          id="btn-truth"
+          class="truth-btn"
+          data-testid="btn-truth"
+          aria-haspopup="dialog"
+        >
+          Ver la verdad
+        </button>
+        <button type="button" id="btn-exit" class="exit-btn" data-testid="btn-exit">Salir</button>
+      </div>
+    </section>
+
     <main class="machine">
       <section class="stage" aria-label="Rejilla de juego">
         <canvas
@@ -69,7 +131,22 @@
           role="img"
           aria-label="Rejilla de 5 por 5 símbolos"
         ></canvas>
-        <p id="reminder" class="reminder" data-testid="reminder" role="status" hidden></p>
+        <div
+          id="reminder"
+          class="reminder"
+          data-testid="reminder"
+          role="alertdialog"
+          aria-labelledby="reminder-text"
+          hidden
+        >
+          <p id="reminder-text" data-testid="reminder-text"></p>
+          <div class="reminder-actions">
+            <button type="button" id="reminder-truth" data-testid="reminder-truth">
+              Ver la verdad
+            </button>
+            <button type="button" id="reminder-close" data-testid="reminder-close">Seguir</button>
+          </div>
+        </div>
         <p id="grid-text" class="visually-hidden" data-testid="grid-text" aria-live="polite"></p>
       </section>
       <p id="message" class="message" data-testid="message" role="status" aria-live="polite">
@@ -299,6 +376,26 @@
           Reiniciar créditos ficticios
         </button>
       </div>
+      <fieldset class="menu-row options" aria-label="Experiencia y accesibilidad">
+        <label class="check" title="Celebra los premios como una tragaperras real, aunque pierdas"
+          ><input type="checkbox" id="opt-realistic" data-testid="opt-realistic" checked /> Modo
+          realista (celebra como una tragaperras real; el panel lo desenmascara)</label
+        >
+        <label class="check"
+          ><input type="checkbox" id="opt-lowflash" data-testid="opt-lowflash" /> Reducir destellos
+          y temblores</label
+        >
+        <label
+          >Aviso de realidad cada
+          <select id="opt-reminder" data-testid="opt-reminder">
+            <option value="5">5 min</option>
+            <option value="10">10 min</option>
+            <option value="15" selected>15 min</option>
+            <option value="30">30 min</option>
+            <option value="60">60 min</option>
+          </select>
+        </label>
+      </fieldset>
       <section class="panels">
         <details open>
           <summary>Historial de giros</summary>
@@ -417,5 +514,65 @@
     </dialog>
 
     <script type="module" src="/ui/main.ts"></script>
+    <dialog id="truth" data-testid="truth" class="side-dialog wide" aria-labelledby="truth-title">
+      <div class="dialog-head">
+        <h2 id="truth-title">La verdad de tu sesión</h2>
+        <button type="button" id="btn-truth-close" data-testid="btn-truth-close" autofocus>
+          Cerrar
+        </button>
+      </div>
+      <div id="truth-body" data-testid="truth-body"></div>
+      <section class="help-box" aria-label="Ayuda">
+        <p>
+          Si el juego te está causando problemas, pedir ayuda funciona.
+          <a
+            href="https://www.jugarbien.es/"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="help-truth-jugarbien"
+            >Jugar con Responsabilidad (Ministerio de Consumo)</a
+          >
+          ·
+          <a
+            href="https://fejar.org/"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="help-truth-fejar"
+            >FEJAR (Federación Española de Jugadores de Azar Rehabilitados)</a
+          >
+        </p>
+      </section>
+      <div class="truth-foot">
+        <button type="button" id="btn-exit-confirm" data-testid="btn-exit-confirm" class="exit-btn">
+          Terminar la sesión y salir
+        </button>
+      </div>
+    </dialog>
+
+    <section id="goodbye" class="goodbye" data-testid="goodbye" hidden>
+      <h2>Sesión terminada</h2>
+      <div id="goodbye-body" data-testid="goodbye-body"></div>
+      <p>
+        Ayuda:
+        <a
+          href="https://www.jugarbien.es/"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="help-bye-jugarbien"
+          >Jugar con Responsabilidad</a
+        >
+        ·
+        <a
+          href="https://fejar.org/"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="help-bye-fejar"
+          >FEJAR</a
+        >
+      </p>
+      <button type="button" id="btn-restart" data-testid="btn-restart">
+        Empezar una sesión nueva (créditos ficticios)
+      </button>
+    </section>
   </body>
 </html>
