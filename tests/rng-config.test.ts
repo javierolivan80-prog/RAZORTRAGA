@@ -89,9 +89,21 @@ describe('configuración', () => {
     }
   });
 
-  it('el cometa solo aparece por revelado de misterio (no está en las tiras)', () => {
-    for (const reels of Object.values(STRIPS as Record<string, string[][]>)) {
-      for (const strip of reels) expect(strip.includes('comet')).toBe(false);
+  it('Colector solo en el rodillo 5 del juego base; monedas nunca en el rodillo 5; nada de esto en FS', () => {
+    const sets = STRIPS as Record<string, string[][]>;
+    for (const key of ['base', 'boost']) {
+      const reels = sets[key] ?? [];
+      reels.forEach((strip, r) => {
+        expect(strip.includes('collector')).toBe(r === 4);
+        expect(strip.includes('comet')).toBe(r < 4);
+        expect(strip.includes('multi')).toBe(r >= 1 && r <= 3);
+      });
+    }
+    for (const key of ['fs', 'sfs']) {
+      for (const strip of sets[key] ?? []) {
+        expect(strip.includes('collector')).toBe(false);
+        expect(strip.includes('comet')).toBe(false);
+      }
     }
   });
 

@@ -24,6 +24,9 @@ function stageNumbers(s: StageResult): number[] {
     s.multiplier,
     ...s.lineWins.map((w) => w.payCx),
     ...s.instantWins.map((w) => w.prizeCx),
+    ...s.multis.map((m) => m.value),
+    s.coinMultiplier,
+    s.collectedCx,
   ];
 }
 
@@ -38,6 +41,7 @@ describe('propiedades', () => {
           r.totalWin,
           r.totalWinCx,
           ...(r.base ? stageNumbers(r.base) : []),
+          ...r.respins.flatMap(stageNumbers),
           ...(r.bonus?.spins.flatMap(stageNumbers) ?? []),
         ];
         for (const n of nums) {
@@ -118,7 +122,9 @@ describe('propiedades', () => {
 
   it('reinicio de créditos vuelve al saldo inicial y borra estadísticas', () => {
     const s = new GameSession(GAME, new Xoshiro128ss(1));
-    for (let i = 0; i < 20; i++) s.play({ bet: 1000, mode: 'spin', boost: false });
+    const req = { bet: 100, mode: 'spin', boost: false } as const;
+    for (let i = 0; i < 20 && s.canAfford(req); i++) s.play(req);
+    expect(s.snapshot().stats.rounds).toBeGreaterThan(0);
     s.reset();
     expect(s.balance).toBe(GAME_CONFIG.bet.startingBalance);
     expect(s.snapshot().stats.rounds).toBe(0);

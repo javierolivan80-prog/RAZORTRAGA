@@ -46,7 +46,7 @@ const FS_REVEAL: Weighted<string>[] = [
   w('moon', 100),
   w('planet', 80),
   w('void', 20),
-  w('comet', 74),
+  w('comet', 66),
 ];
 
 /** Revelado en Super Free Spins (más cometas). ASUMIDO (A10). */
@@ -60,26 +60,32 @@ const SFS_REVEAL: Weighted<string>[] = [
   w('moon', 100),
   w('planet', 80),
   w('void', 20),
-  w('comet', 114),
+  w('comet', 98),
 ];
 
-/** Premios instantáneos del cometa en cx. ASUMIDO (A8). */
-const INSTANT_PRIZES: Weighted<number>[] = [
-  w(100, 500),
-  w(200, 250),
-  w(300, 120),
+/**
+ * Valores de la moneda estelar en cx (100 = x1 la apuesta). ASUMIDO (A8): escalera x1-x2-x3-x4-x5-x10-x20
+ * con colas raras x50 / x100.
+ */
+const COIN_VALUES: Weighted<number>[] = [
+  w(100, 400),
+  w(200, 260),
+  w(300, 150),
+  w(400, 90),
   w(500, 70),
-  w(1000, 35),
-  w(2000, 15),
-  w(5000, 6),
-  w(10000, 3),
-  w(25000, 1),
+  w(1000, 30),
+  w(2000, 12),
+  w(5000, 3),
+  w(10000, 1),
 ];
+
+/** Valores del Núcleo multiplicador. ASUMIDO (A17). */
+const MULTI_VALUES: Weighted<number>[] = [w(2, 50), w(3, 28), w(5, 15), w(10, 7)];
 
 export const GAME_CONFIG: GameConfig = {
   id: 'nebula-rift',
   name: 'Nebula Rift',
-  version: '0.2.0',
+  version: '0.3.0',
   reels: 5,
   rows: 5,
   symbols: SYMBOLS,
@@ -88,7 +94,8 @@ export const GAME_CONFIG: GameConfig = {
   paylines: PAYLINES,
   reelSets: STRIPS,
   baseReveal: BASE_REVEAL,
-  baseInstantPrizes: INSTANT_PRIZES,
+  baseInstantPrizes: COIN_VALUES,
+  collect: { multiValues: MULTI_VALUES, maxRespins: 10 },
   trigger: { scatters: 3, superScatters: 1 },
   bonus: {
     FS: {
@@ -101,7 +108,8 @@ export const GAME_CONFIG: GameConfig = {
       retriggerExtend: 3,
       reelSet: 'fs',
       reveal: FS_REVEAL,
-      instantPrizes: INSTANT_PRIZES,
+      instantPrizes: COIN_VALUES,
+      autoCollect: true,
       maxSpins: 500,
     },
     SFS: {
@@ -114,7 +122,8 @@ export const GAME_CONFIG: GameConfig = {
       retriggerExtend: 3,
       reelSet: 'sfs',
       reveal: SFS_REVEAL,
-      instantPrizes: INSTANT_PRIZES,
+      instantPrizes: COIN_VALUES,
+      autoCollect: true,
       maxSpins: 500,
     },
   },
@@ -134,7 +143,7 @@ export const GAME_CONFIG: GameConfig = {
     { key: 'A4', text: 'Tabla de pagos (salvo 5 comodines = 10x)' },
     { key: 'A5', text: '4 símbolos altos + 4 bajos' },
     { key: 'A6', text: 'Apuesta 0,10–100 créditos; saldo inicial 1 000' },
-    { key: 'A8', text: 'Premios del cometa dorado: 1x–250x con pesos decrecientes' },
+    { key: 'A8', text: 'Monedas: x1, x2, x3, x4, x5, x10, x20 (raras x50, x100) × apuesta' },
     { key: 'A9', text: 'Bloqueador sin pago (polvo cósmico) en las tiras' },
     { key: 'A10', text: 'Probabilidades del revelado del misterio' },
     { key: 'A11', text: 'Misterio en juego base sin desplazamiento' },
@@ -143,6 +152,12 @@ export const GAME_CONFIG: GameConfig = {
     { key: 'A14', text: 'Peso del super dispersor (solo rodillo 3)' },
     { key: 'A15', text: 'El dispersor no paga por sí mismo' },
     { key: 'A16', text: 'Se pagan todas las líneas; la mayor combinación por línea' },
+    { key: 'A17', text: 'Multi x2/x3/x5/x10 (se suman si hay varios) solo sobre monedas' },
+    {
+      key: 'A18',
+      text: 'Juego base: las monedas solo pagan con un Colector, que concede un respin (máx. 10)',
+    },
+    { key: 'A19', text: 'Free Spins: las monedas se cobran solas en cada tirada (sin Colector)' },
     { key: 'X7', text: 'Apuesta Boost ×1,2 (dato PARCIAL, 1 fuente)' },
   ],
 };

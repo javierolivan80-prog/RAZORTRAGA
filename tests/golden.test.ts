@@ -13,6 +13,10 @@ const compact = (r: RoundResult) => ({
   stops: r.base?.stops ?? null,
   reveal: r.base?.reveal ?? null,
   lines: r.base?.lineWins.map((w) => `${w.line}:${w.symbol}x${w.count}`) ?? [],
+  collect: r.base
+    ? `${r.base.instantWins.length}c|${r.base.collectors.length}k|x${r.base.coinMultiplier}|${r.base.collectedCx}`
+    : null,
+  respins: r.respins.map((s) => s.winCx),
   bonus: r.bonus
     ? {
         kind: r.bonus.kind,

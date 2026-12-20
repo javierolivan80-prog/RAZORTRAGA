@@ -109,7 +109,7 @@ async function main(): Promise<void> {
     `  Base     RTP compuesto ${pct(rtpBase)}  [directo ${pct(b.rtp)} ± ${pct(b.rtpStdErr)}]`,
   );
   console.log(
-    `           líneas ${pct(b.rtpBaseLines)}  cometas ${pct(b.rtpBaseInstant)}  hit ${pct(b.hitFrequency)}  FS 1/${(1 / b.fsFrequency).toFixed(0)}  SFS 1/${(1 / b.sfsFrequency).toFixed(0)}`,
+    `           líneas ${pct(b.rtpBaseLines)}  monedas (Colector) ${pct(b.rtpBaseInstant)}  respins/ronda ${b.respinRate.toFixed(4)}  hit ${pct(b.hitFrequency)}  FS 1/${(1 / b.fsFrequency).toFixed(0)}  SFS 1/${(1 / b.sfsFrequency).toFixed(0)}`,
   );
   console.log(
     `           aporte FS ${pct(b.fsFrequency * eFS)}  aporte SFS ${pct(b.sfsFrequency * eSFS)}`,

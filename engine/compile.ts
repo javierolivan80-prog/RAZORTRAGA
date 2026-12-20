@@ -43,6 +43,7 @@ export interface CompiledBonus {
   readonly kind: BonusKind;
   readonly reveal: WeightTable<number>;
   readonly prizes: WeightTable<number>;
+  readonly autoCollect: boolean;
 }
 
 export interface CompiledGame {
@@ -56,6 +57,7 @@ export interface CompiledGame {
   readonly strips: Readonly<Record<ReelSetKey, readonly Uint8Array[]>>;
   readonly baseReveal: WeightTable<number>;
   readonly basePrizes: WeightTable<number>;
+  readonly multiValues: WeightTable<number>;
   readonly bonus: Readonly<Record<BonusKind, CompiledBonus>>;
 }
 
@@ -130,6 +132,11 @@ export function validateConfig(cfg: GameConfig): void {
     }
     if (b.initialStacks.length === 0) err(`${kind}: sin pilas iniciales`);
   }
+  checkWeights('collect.multiValues', cfg.collect.multiValues);
+  for (const m of cfg.collect.multiValues)
+    if (!Number.isInteger(m.value) || m.value < 2) err(`valor de Multi ${m.value}`);
+  if (!Number.isInteger(cfg.collect.maxRespins) || cfg.collect.maxRespins < 0)
+    err('collect.maxRespins');
   checkWeights('baseInstantPrizes', cfg.baseInstantPrizes);
   checkWeights('FS.instantPrizes', cfg.bonus.FS.instantPrizes);
   checkWeights('SFS.instantPrizes', cfg.bonus.SFS.instantPrizes);
@@ -184,6 +191,7 @@ export function compileGame(cfg: GameConfig): CompiledGame {
       kind,
       reveal: revealTable(cfg.bonus[kind].reveal, `${kind}.reveal`),
       prizes: makeWeightTable(cfg.bonus[kind].instantPrizes, `${kind}.prizes`),
+      autoCollect: cfg.bonus[kind].autoCollect,
     };
   }
   return {
@@ -196,6 +204,7 @@ export function compileGame(cfg: GameConfig): CompiledGame {
     strips,
     baseReveal: revealTable(cfg.baseReveal, 'baseReveal'),
     basePrizes: makeWeightTable(cfg.baseInstantPrizes, 'basePrizes'),
+    multiValues: makeWeightTable(cfg.collect.multiValues, 'multiValues'),
     bonus,
   };
 }

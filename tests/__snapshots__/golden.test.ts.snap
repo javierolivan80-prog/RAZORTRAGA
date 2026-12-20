@@ -2,8 +2,8 @@
 
 exports[`golden > semilla 2026: huella de 20 000 rondas (base y boost) 1`] = `
 {
-  "check": 91563370,
+  "check": 3419764389,
   "stake": 2100000,
-  "win": 1804590,
+  "win": 1658350,
 }
 `;

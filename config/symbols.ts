@@ -18,7 +18,9 @@ export const SYMBOLS = [
   // Especiales
   { id: 'void', kind: 'wild', name: 'Agujero negro (comodín)' },
   { id: 'nebula', kind: 'mystery', name: 'Nebulosa (misterio)' },
-  { id: 'comet', kind: 'instant', name: 'Cometa dorado (premio instantáneo)' },
+  { id: 'comet', kind: 'instant', name: 'Moneda estelar (valor × apuesta)' },
+  { id: 'collector', kind: 'collector', name: 'Colector orbital (recoge monedas + respin)' },
+  { id: 'multi', kind: 'multi', name: 'Núcleo multiplicador (x2–x10 a las monedas)' },
   { id: 'beacon', kind: 'scatter', name: 'Baliza (dispersor)' },
   { id: 'beaconPrime', kind: 'superScatter', name: 'Baliza prima (super dispersor)' },
   { id: 'dust', kind: 'blank', name: 'Polvo cósmico (bloqueador)' },

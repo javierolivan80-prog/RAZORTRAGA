@@ -8,47 +8,47 @@
  "base": {
   "reelSet": "base",
   "stops": [
-   114,
-   232,
-   104,
-   165,
-   60
+   249,
+   223,
+   38,
+   228,
+   5
   ],
   "reelGrid": [
    [
-    "rocket",
+    "star",
     "dust",
-    "capsule",
-    "antenna",
+    "star",
+    "moon",
+    "dust"
+   ],
+   [
+    "dust",
+    "moon",
+    "dust",
+    "dust",
     "rocket"
    ],
    [
     "gear",
-    "antenna",
-    "antenna",
-    "antenna",
-    "antenna"
-   ],
-   [
-    "antenna",
+    "dust",
     "star",
-    "dust",
-    "dust",
-    "star"
-   ],
-   [
-    "dust",
-    "antenna",
-    "dust",
-    "dust",
+    "void",
     "dust"
    ],
    [
+    "capsule",
+    "antenna",
+    "void",
+    "gear",
+    "moon"
+   ],
+   [
+    "shard",
     "beacon",
-    "gear",
-    "gear",
-    "gear",
-    "gear"
+    "planet",
+    "dust",
+    "shard"
    ]
   ],
   "mysteryMask": [
@@ -91,53 +91,59 @@
   "reveal": null,
   "grid": [
    [
-    "rocket",
+    "star",
     "dust",
-    "capsule",
-    "antenna",
+    "star",
+    "moon",
+    "dust"
+   ],
+   [
+    "dust",
+    "moon",
+    "dust",
+    "dust",
     "rocket"
    ],
    [
     "gear",
-    "antenna",
-    "antenna",
-    "antenna",
-    "antenna"
-   ],
-   [
-    "antenna",
+    "dust",
     "star",
-    "dust",
-    "dust",
-    "star"
-   ],
-   [
-    "dust",
-    "antenna",
-    "dust",
-    "dust",
+    "void",
     "dust"
    ],
    [
+    "capsule",
+    "antenna",
+    "void",
+    "gear",
+    "moon"
+   ],
+   [
+    "shard",
     "beacon",
-    "gear",
-    "gear",
-    "gear",
-    "gear"
+    "planet",
+    "dust",
+    "shard"
    ]
   ],
   "lineWins": [],
   "instantWins": [],
+  "multis": [],
+  "collectors": [],
+  "coinMultiplier": 1,
+  "collectedCx": 0,
+  "respinAwarded": false,
   "scatters": [
    {
     "reel": 4,
-    "row": 0,
+    "row": 1,
     "symbol": "beacon"
    }
   ],
   "multiplier": 1,
   "winCx": 0
  },
+ "respins": [],
  "bonus": null,
  "totalWinCx": 0,
  "totalWin": 0,

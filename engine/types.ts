@@ -13,7 +13,9 @@ export type SymbolKind =
   | 'pay' // símbolo de pago normal
   | 'wild' // comodín: sustituye a los de pago
   | 'mystery' // misterio: revela un mismo símbolo en todas sus posiciones
-  | 'instant' // premio instantáneo (cometa dorado)
+  | 'instant' // moneda con valor (x apuesta); paga al ser recogida
+  | 'collector' // colector: recoge todas las monedas visibles y concede un respin
+  | 'multi' // multi: multiplica el valor de todas las monedas visibles
   | 'scatter' // dispersor: dispara Free Spins
   | 'superScatter' // super dispersor: convierte el disparo en Super Free Spins
   | 'blank'; // bloqueador sin pago
@@ -42,8 +44,10 @@ export interface BonusModeConfig {
   readonly retriggerExtend: number;
   readonly reelSet: ReelSetKey;
   readonly reveal: readonly Weighted<SymbolId>[];
-  /** Premios instantáneos en cx (antes del multiplicador). */
+  /** Valores de moneda en cx (antes de multiplicadores). */
   readonly instantPrizes: readonly Weighted<number>[];
+  /** true: en este modo las monedas se cobran solas al final de cada tirada (sin Colector). */
+  readonly autoCollect: boolean;
   /** Límite de seguridad de tiradas (nunca debería alcanzarse). */
   readonly maxSpins: number;
 }
@@ -68,6 +72,13 @@ export interface GameConfig {
   readonly reelSets: Readonly<Record<ReelSetKey, readonly (readonly SymbolId[])[]>>;
   readonly baseReveal: readonly Weighted<SymbolId>[];
   readonly baseInstantPrizes: readonly Weighted<number>[];
+  /** Colector, Multi y respins. */
+  readonly collect: {
+    /** Valores del símbolo Multi (x). */
+    readonly multiValues: readonly Weighted<number>[];
+    /** Respins máximos encadenados por ronda. */
+    readonly maxRespins: number;
+  };
   readonly trigger: {
     /** Scatters totales (normales + super) necesarios. */
     readonly scatters: number;
@@ -105,11 +116,24 @@ export interface LineWin {
   readonly payCx: number;
 }
 
+/** Moneda visible en la rejilla. */
 export interface InstantWin {
   readonly reel: number;
   readonly row: number;
-  /** Premio en cx (sin multiplicador). */
+  /** Valor de la moneda en cx (sin Multi ni multiplicador de bonus). */
   readonly prizeCx: number;
+}
+
+export interface MultiCell {
+  readonly reel: number;
+  readonly row: number;
+  /** Factor del Multi (x2, x3, x5, x10…). */
+  readonly value: number;
+}
+
+export interface CellPos {
+  readonly reel: number;
+  readonly row: number;
 }
 
 export interface MysteryStack {
@@ -131,7 +155,16 @@ export interface StageResult {
   /** Rejilla final evaluada. */
   readonly grid: readonly (readonly SymbolId[])[];
   readonly lineWins: readonly LineWin[];
+  /** Monedas visibles (todas, se cobren o no). */
   readonly instantWins: readonly InstantWin[];
+  readonly multis: readonly MultiCell[];
+  readonly collectors: readonly CellPos[];
+  /** Factor aplicado a las monedas: suma de los Multi visibles, o 1. */
+  readonly coinMultiplier: number;
+  /** Σ monedas × coinMultiplier en cx si se cobraron (Colector o autocobro); 0 si no. */
+  readonly collectedCx: number;
+  /** true si el Colector recogió alguna moneda y concede un respin. */
+  readonly respinAwarded: boolean;
   readonly scatters: readonly {
     readonly reel: number;
     readonly row: number;
@@ -173,6 +206,8 @@ export interface RoundResult {
   /** Lo que se cobra en mc. */
   readonly stake: number;
   readonly base: StageResult | null;
+  /** Respins gratis concedidos por el Colector (en orden). */
+  readonly respins: readonly StageResult[];
   readonly bonus: BonusResult | null;
   /** Premio total en cx (tras tope). */
   readonly totalWinCx: number;

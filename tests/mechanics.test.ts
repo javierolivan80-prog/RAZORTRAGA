@@ -241,9 +241,13 @@ function checkBonus(r: RoundResult): void {
     expect(s.multiplier).toBe(mult);
     expect(s.multiplierAfter).toBe(mult + cfgB.multiplierStep);
     mult = s.multiplierAfter;
-    const raw =
-      s.lineWins.reduce((a, w) => a + w.payCx, 0) +
-      s.instantWins.reduce((a, w) => a + w.prizeCx, 0);
+    const coins = s.instantWins.reduce((a, w) => a + w.prizeCx, 0);
+    const multi = s.multis.reduce((a, m) => a + m.value, 0) || 1;
+    expect(s.coinMultiplier).toBe(multi);
+    // En bonus las monedas se cobran solas (A19) y no hay respins.
+    expect(s.collectedCx).toBe(coins * multi);
+    expect(s.respinAwarded).toBe(false);
+    const raw = s.lineWins.reduce((a, w) => a + w.payCx, 0) + s.collectedCx;
     expect(s.winCx).toBe(raw * s.multiplier);
     // Las celdas cubiertas por pilas son misterio.
     for (const st of s.stacksBefore)
@@ -322,13 +326,141 @@ describe('Free Spins y Super Free Spins', () => {
         n++;
         checkBonus(r);
         expect(r.bonus.bought).toBe(false);
-        const sc = r.base?.scatters ?? [];
+        // El disparo lo hace la última fase (giro o respin del Colector).
+        const last = r.respins.at(-1) ?? r.base;
+        const sc = last?.scatters ?? [];
         expect(sc.length).toBeGreaterThanOrEqual(3);
         expect(r.bonus.kind).toBe(sc.some((s) => s.symbol === 'beaconPrime') ? 'SFS' : 'FS');
       } else {
-        expect((r.base?.scatters.length ?? 0) < 3).toBe(true);
+        for (const st of [r.base, ...r.respins]) expect((st?.scatters.length ?? 0) < 3).toBe(true);
       }
+      checkRespins(r);
     }
+  });
+});
+
+function checkRespins(r: RoundResult): void {
+  const chain = r.base ? [r.base, ...r.respins] : [];
+  chain.forEach((st, i) => {
+    const coins = st.instantWins.reduce((a, w) => a + w.prizeCx, 0);
+    const collects = coins > 0 && st.collectors.length > 0;
+    expect(st.collectedCx).toBe(collects ? coins * st.coinMultiplier : 0);
+    expect(st.respinAwarded).toBe(collects);
+    // Cada respin existe porque la fase anterior lo concedió.
+    if (i > 0) expect(chain[i - 1]?.respinAwarded).toBe(true);
+  });
+  expect(r.respins.length).toBeLessThanOrEqual(GAME_CONFIG.collect.maxRespins);
+}
+
+describe('Colector, Multi y respins (A17, A18)', () => {
+  const coinGrid = (extra: Record<string, string>) =>
+    toFlatGrid(GAME, gridOf('dust', { '0,0': 'comet', '1,2': 'comet', ...extra }));
+  it('sin Colector las monedas del juego base no pagan ni dan respin', () => {
+    const out = resolveStage(
+      GAME,
+      'base',
+      [0, 0, 0, 0, 0],
+      coinGrid({}),
+      [],
+      only(idx('moon')),
+      only(300),
+      1,
+      rng(),
+      false,
+    );
+    expect(out.stage.instantWins).toHaveLength(2);
+    expect(out.stage.collectedCx).toBe(0);
+    expect(out.stage.winCx).toBe(0);
+    expect(out.stage.respinAwarded).toBe(false);
+  });
+  it('el Colector recoge todas las monedas y concede respin', () => {
+    const out = resolveStage(
+      GAME,
+      'base',
+      [0, 0, 0, 0, 0],
+      coinGrid({ '4,3': 'collector' }),
+      [],
+      only(idx('moon')),
+      only(300),
+      1,
+      rng(),
+      false,
+    );
+    expect(out.stage.collectors).toEqual([{ reel: 4, row: 3 }]);
+    expect(out.stage.collectedCx).toBe(600);
+    expect(out.stage.winCx).toBe(600);
+    expect(out.stage.respinAwarded).toBe(true);
+  });
+  it('Colector sin monedas no da nada', () => {
+    const g = toFlatGrid(GAME, gridOf('dust', { '4,3': 'collector' }));
+    const out = resolveStage(
+      GAME,
+      'base',
+      [0, 0, 0, 0, 0],
+      g,
+      [],
+      only(idx('moon')),
+      only(300),
+      1,
+      rng(),
+      false,
+    );
+    expect(out.stage.respinAwarded).toBe(false);
+    expect(out.stage.winCx).toBe(0);
+  });
+  it('los Multi se suman y multiplican solo las monedas', () => {
+    const game = withConfig({
+      collect: { multiValues: [{ value: 5, weight: 1 }], maxRespins: 10 },
+    });
+    const g = toFlatGrid(
+      game,
+      gridOf('dust', { '0,0': 'comet', '2,1': 'multi', '3,4': 'multi', '4,0': 'collector' }),
+    );
+    const out = resolveStage(
+      game,
+      'base',
+      [0, 0, 0, 0, 0],
+      g,
+      [],
+      only(idx('moon')),
+      only(200),
+      1,
+      rng(),
+      false,
+    );
+    expect(out.stage.multis.map((m) => m.value)).toEqual([5, 5]);
+    expect(out.stage.coinMultiplier).toBe(10);
+    expect(out.stage.collectedCx).toBe(2000);
+  });
+  it('en bonus (autocobro) las monedas pagan × Multi × multiplicador de bonus', () => {
+    const game = withConfig({
+      collect: { multiValues: [{ value: 3, weight: 1 }], maxRespins: 10 },
+    });
+    const g = toFlatGrid(game, gridOf('dust', { '0,0': 'comet', '4,1': 'multi' }));
+    const out = resolveStage(
+      game,
+      'fs',
+      [0, 0, 0, 0, 0],
+      g,
+      [],
+      only(idx('moon')),
+      only(100),
+      4,
+      rng(),
+      true,
+    );
+    expect(out.stage.winCx).toBe(100 * 3 * 4);
+    expect(out.stage.respinAwarded).toBe(false);
+  });
+  it('las rondas encadenan respins válidos (10 000 rondas)', () => {
+    const g = new Xoshiro128ss(99);
+    let respins = 0;
+    for (let i = 0; i < 10_000; i++) {
+      const r = playRound(GAME, g, { bet: 100, mode: 'spin', boost: i % 3 === 0 });
+      checkRespins(r);
+      respins += r.respins.length;
+    }
+    expect(respins).toBeGreaterThan(50);
   });
 });
 

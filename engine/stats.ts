@@ -17,6 +17,8 @@ export interface SimStats {
   hits: number;
   baseLineCx: number;
   baseInstantCx: number;
+  /** Σ respins del Colector. */
+  respins: number;
   fsCount: number;
   sfsCount: number;
   fsWinCx: number;
@@ -40,6 +42,7 @@ export function emptyStats(): SimStats {
     hits: 0,
     baseLineCx: 0,
     baseInstantCx: 0,
+    respins: 0,
     fsCount: 0,
     sfsCount: 0,
     fsWinCx: 0,
@@ -68,22 +71,27 @@ export function addRound(s: SimStats, r: RoundResult): void {
   s.winCx += r.totalWinCx;
   s.winSqX += winX * winX;
   if (r.totalWinCx > 0) s.hits++;
+  let baseRaw = 0;
   if (r.base) {
     let lines = 0;
     let inst = 0;
-    for (const lw of r.base.lineWins) lines += lw.payCx;
-    for (const iw of r.base.instantWins) inst += iw.prizeCx;
+    for (const st of [r.base, ...r.respins]) {
+      for (const lw of st.lineWins) lines += lw.payCx;
+      inst += st.collectedCx;
+    }
     // Si la fase base sola alcanzó el tope, repartir lo pagado proporcionalmente.
     const raw = lines + inst;
+    baseRaw = raw;
     const paid = r.bonus ? raw : Math.min(raw, r.totalWinCx);
     s.baseLineCx += raw > 0 ? (lines * paid) / raw : 0;
     s.baseInstantCx += raw > 0 ? (inst * paid) / raw : 0;
+    s.respins += r.respins.length;
   }
   if (r.bonus) {
     s.bonusSpins += r.bonus.spins.length;
     // Lo que el bonus aporta realmente tras el tope (la fase base nunca supera el tope por sí sola
     // salvo que la ronda termine en la fase base, en cuyo caso no hay bonus).
-    const paidBonusCx = r.totalWinCx - (r.base?.winCx ?? 0);
+    const paidBonusCx = r.totalWinCx - baseRaw;
     if (r.bonus.kind === 'FS') {
       s.fsCount++;
       s.fsWinCx += paidBonusCx;
@@ -112,6 +120,7 @@ export function mergeStats(a: SimStats, b: SimStats): SimStats {
     'hits',
     'baseLineCx',
     'baseInstantCx',
+    'respins',
     'fsCount',
     'sfsCount',
     'fsWinCx',
@@ -150,6 +159,8 @@ export interface SimSummary {
   avgFsWinX: number;
   avgSfsWinX: number;
   avgBonusSpins: number;
+  /** Respins del Colector por ronda. */
+  respinRate: number;
   maxWinX: number;
   cappedRounds: number;
   distribution: { range: string; rounds: number; probability: number; rtpShare: number }[];
@@ -185,6 +196,7 @@ export function summarize(s: SimStats): SimSummary {
     avgFsWinX: s.fsCount ? s.fsWinCx / 100 / s.fsCount : 0,
     avgSfsWinX: s.sfsCount ? s.sfsWinCx / 100 / s.sfsCount : 0,
     avgBonusSpins: bonuses ? s.bonusSpins / bonuses : 0,
+    respinRate: s.respins / n,
     maxWinX: s.maxWinX,
     cappedRounds: s.capped,
     distribution: s.buckets.map((count, i) => ({

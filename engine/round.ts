@@ -9,7 +9,9 @@ import type {
   BonusKind,
   BonusResult,
   FreeSpinResult,
+  CellPos,
   InstantWin,
+  MultiCell,
   MysteryStack,
   ReelSetKey,
   RoundRequest,
@@ -51,7 +53,12 @@ export function stackRows(st: MysteryStack, rows: number): number[] {
 }
 
 /**
- * Resuelve una fase: aplica capa de pilas, revela misterios, evalúa líneas, cometas y dispersores.
+ * Resuelve una fase: aplica capa de pilas, revela misterios, evalúa líneas, monedas, Multi,
+ * Colector y dispersores.
+ *
+ * Monedas: cada una recibe un valor de `prizes`. Se cobran (Σ valores × Σ Multi visibles, o ×1)
+ * si `autoCollect` (bonus) o si hay al menos un Colector visible; en ese caso el Colector concede
+ * un respin. Sin Colector (juego base) las monedas no pagan.
  */
 export function resolveStage(
   c: CompiledGame,
@@ -63,6 +70,7 @@ export function resolveStage(
   prizes: WeightTable<number>,
   multiplier: number,
   rng: Rng,
+  autoCollect = true,
 ): StageOutput {
   const { reels, rows } = c.cfg;
   const grid = Uint8Array.from(reelGridFlat);
@@ -92,10 +100,14 @@ export function resolveStage(
   for (const lw of lineWins) baseCx += lw.payCx;
 
   const instantWins: InstantWin[] = [];
+  const multis: MultiCell[] = [];
+  const collectors: CellPos[] = [];
   const scatters: { reel: number; row: number; symbol: string }[] = [];
   let scatterCount = 0;
   let superCount = 0;
   const scatterReels: number[] = [];
+  let coinSum = 0;
+  let multiSum = 0;
   for (let r = 0; r < reels; r++) {
     for (let f = 0; f < rows; f++) {
       const s = grid[r * rows + f] ?? 0;
@@ -103,7 +115,13 @@ export function resolveStage(
       if (kind === 'instant') {
         const prizeCx = pickWeighted(prizes, rng);
         instantWins.push({ reel: r, row: f, prizeCx });
-        baseCx += prizeCx;
+        coinSum += prizeCx;
+      } else if (kind === 'multi') {
+        const value = pickWeighted(c.multiValues, rng);
+        multis.push({ reel: r, row: f, value });
+        multiSum += value;
+      } else if (kind === 'collector') {
+        collectors.push({ reel: r, row: f });
       } else if (kind === 'scatter' || kind === 'superScatter') {
         scatters.push({ reel: r, row: f, symbol: c.ids[s] ?? '?' });
         scatterCount++;
@@ -112,6 +130,10 @@ export function resolveStage(
       }
     }
   }
+  const coinMultiplier = multiSum > 0 ? multiSum : 1;
+  const collects = coinSum > 0 && (autoCollect || collectors.length > 0);
+  const collectedCx = collects ? coinSum * coinMultiplier : 0;
+  baseCx += collectedCx;
 
   const stage: StageResult = {
     reelSet: set,
@@ -122,6 +144,11 @@ export function resolveStage(
     grid: fromFlatGrid(c, grid),
     lineWins,
     instantWins,
+    multis,
+    collectors,
+    coinMultiplier,
+    collectedCx,
+    respinAwarded: collects && !autoCollect && collectors.length > 0,
     scatters,
     multiplier,
     winCx: baseCx * multiplier,
@@ -190,6 +217,7 @@ function playBonus(
       comp.prizes,
       multiplier,
       rng,
+      comp.autoCollect,
     );
     const after = advanceStacks(stacks, out.scatterReels, cfgB.retriggerExtend, rows);
     const nextMult = multiplier + cfgB.multiplierStep;
@@ -241,18 +269,24 @@ export function playRound(c: CompiledGame, rng: Rng, req: RoundRequest): RoundRe
   const maxCx = c.cfg.maxWinX * 100;
 
   let base: StageResult | null = null;
-  let bonusKind: BonusKind | null;
+  const respins: StageResult[] = [];
+  let bonusKind: BonusKind | null = null;
   let bought = false;
   let totalCx = 0;
   let capped = false;
 
   if (req.mode === 'spin') {
     const set: ReelSetKey = req.boost ? 'boost' : 'base';
-    const { stops, grid } = spinReels(c, set, rng);
-    const out = resolveStage(c, set, stops, grid, [], c.baseReveal, c.basePrizes, 1, rng);
-    base = out.stage;
-    totalCx = out.stage.winCx;
-    bonusKind = triggeredBonus(c, out.scatterCount, out.superCount);
+    // Giro pagado + respins del Colector (gratis, mismas tiras). El primer disparo de bonus corta la cadena.
+    for (let k = 0; k <= c.cfg.collect.maxRespins; k++) {
+      const { stops, grid } = spinReels(c, set, rng);
+      const out = resolveStage(c, set, stops, grid, [], c.baseReveal, c.basePrizes, 1, rng, false);
+      if (k === 0) base = out.stage;
+      else respins.push(out.stage);
+      totalCx += out.stage.winCx;
+      bonusKind = triggeredBonus(c, out.scatterCount, out.superCount);
+      if (bonusKind || !out.stage.respinAwarded || totalCx >= maxCx) break;
+    }
   } else {
     bonusKind = req.mode === 'buyFS' ? 'FS' : 'SFS';
     bought = true;
@@ -275,6 +309,7 @@ export function playRound(c: CompiledGame, rng: Rng, req: RoundRequest): RoundRe
     request: req,
     stake,
     base,
+    respins,
     bonus,
     totalWinCx: totalCx,
     totalWin: (totalCx * req.bet) / 100,

@@ -3,506 +3,102 @@
   "stake": 1000,
   "win": 0,
   "stops": [
-   114,
-   232,
-   104,
-   165,
-   60
+   249,
+   223,
+   38,
+   228,
+   5
   ],
   "reveal": null,
   "lines": [],
+  "collect": "0c|0k|x1|0",
+  "respins": [],
   "bonus": null
  },
  {
   "stake": 1000,
-  "win": 40,
+  "win": 0,
   "stops": [
-   90,
-   34,
-   98,
-   231,
-   122
+   65,
+   19,
+   212,
+   198,
+   27
   ],
   "reveal": "gear",
-  "lines": [
-   "23:gearx3",
-   "39:gearx3"
-  ],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   268,
-   31,
-   265,
-   18,
-   205
-  ],
-  "reveal": "antenna",
   "lines": [],
+  "collect": "0c|0k|x1|0",
+  "respins": [],
   "bonus": null
  },
  {
   "stake": 1000,
-  "win": 10,
+  "win": 50,
   "stops": [
-   17,
-   193,
-   186,
-   90,
-   240
-  ],
-  "reveal": null,
-  "lines": [
-   "14:antennax3"
-  ],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   139,
-   137,
-   32,
-   136,
-   60
-  ],
-  "reveal": "shard",
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   36,
-   10,
-   234,
-   236,
-   6
-  ],
-  "reveal": "star",
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   120,
-   68,
-   125,
-   235,
-   133
-  ],
-  "reveal": null,
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 10,
-  "stops": [
-   187,
-   9,
-   187,
-   227,
-   59
-  ],
-  "reveal": null,
-  "lines": [
-   "11:antennax3"
-  ],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   155,
-   28,
-   151,
-   137,
-   29
-  ],
-  "reveal": null,
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   18,
-   45,
-   156,
-   229,
-   215
-  ],
-  "reveal": null,
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   118,
-   197,
-   169,
-   146,
-   108
-  ],
-  "reveal": "capsule",
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   160,
-   115,
-   247,
-   164,
-   183
-  ],
-  "reveal": null,
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   18,
-   209,
-   120,
-   237,
-   91
-  ],
-  "reveal": null,
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   126,
-   257,
-   173,
-   77,
-   169
-  ],
-  "reveal": null,
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   75,
-   193,
-   155,
-   115,
-   77
-  ],
-  "reveal": null,
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   260,
-   158,
-   178,
-   164,
-   177
-  ],
-  "reveal": null,
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   176,
-   63,
-   7,
-   119,
-   23
-  ],
-  "reveal": "star",
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   143,
-   215,
-   88,
-   27,
-   137
-  ],
-  "reveal": "capsule",
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 20,
-  "stops": [
-   20,
-   222,
-   128,
-   16,
-   45
-  ],
-  "reveal": null,
-  "lines": [
-   "13:shardx3"
-  ],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   1,
-   59,
-   142,
-   119,
-   9
-  ],
-  "reveal": null,
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   230,
-   150,
-   236,
-   132,
-   2
-  ],
-  "reveal": "shard",
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 90,
-  "stops": [
-   110,
-   197,
-   142,
-   110,
-   259
-  ],
-  "reveal": null,
-  "lines": [
-   "22:capsulex5",
-   "42:capsulex3"
-  ],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   176,
-   233,
-   121,
-   105,
-   245
-  ],
-  "reveal": "star",
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   98,
-   99,
-   222,
-   183,
-   174
-  ],
-  "reveal": "rocket",
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   177,
-   24,
-   67,
-   258,
-   203
-  ],
-  "reveal": null,
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   182,
-   127,
-   250,
-   201,
-   74
-  ],
-  "reveal": "antenna",
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 10,
-  "stops": [
-   181,
-   3,
-   78,
+   148,
    172,
-   260
+   71,
+   252,
+   265
   ],
-  "reveal": null,
+  "reveal": "antenna",
   "lines": [
-   "14:antennax3"
+   "4:antennax3",
+   "9:antennax3",
+   "16:antennax3",
+   "26:antennax3",
+   "28:antennax3"
   ],
+  "collect": "1c|0k|x1|0",
+  "respins": [],
   "bonus": null
  },
  {
   "stake": 1000,
   "win": 0,
   "stops": [
-   141,
-   41,
-   43,
-   261,
-   175
+   173,
+   113,
+   221,
+   60,
+   94
   ],
   "reveal": null,
   "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 20,
-  "stops": [
-   257,
-   80,
-   225,
-   110,
-   135
-  ],
-  "reveal": null,
-  "lines": [
-   "13:shardx3"
-  ],
+  "collect": "0c|0k|x2|0",
+  "respins": [],
   "bonus": null
  },
  {
   "stake": 1000,
   "win": 0,
   "stops": [
-   200,
-   229,
-   22,
-   201,
-   149
+   125,
+   109,
+   52,
+   129,
+   211
   ],
-  "reveal": "star",
+  "reveal": "planet",
   "lines": [],
+  "collect": "0c|1k|x1|0",
+  "respins": [],
   "bonus": null
  },
  {
   "stake": 1000,
   "win": 0,
   "stops": [
-   89,
-   200,
-   22,
-   3,
-   33
+   42,
+   125,
+   152,
+   175,
+   85
   ],
   "reveal": "shard",
   "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   194,
-   181,
-   242,
-   59,
-   117
-  ],
-  "reveal": "capsule",
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   258,
-   199,
-   162,
-   57,
-   189
-  ],
-  "reveal": null,
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   47,
-   196,
-   106,
-   48,
-   258
-  ],
-  "reveal": null,
-  "lines": [],
-  "bonus": null
- },
- {
-  "stake": 1000,
-  "win": 0,
-  "stops": [
-   243,
-   142,
-   128,
-   159,
-   34
-  ],
-  "reveal": "moon",
-  "lines": [],
+  "collect": "0c|1k|x2|0",
+  "respins": [],
   "bonus": null
  },
  {
@@ -510,71 +106,581 @@
   "win": 0,
   "stops": [
    191,
-   161,
+   145,
+   71,
+   78,
+   144
+  ],
+  "reveal": "gear",
+  "lines": [],
+  "collect": "1c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 40,
+  "stops": [
+   140,
+   208,
    200,
-   178,
-   162
+   209,
+   69
+  ],
+  "reveal": null,
+  "lines": [
+   "8:shardx3",
+   "48:shardx3"
+  ],
+  "collect": "1c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   264,
+   177,
+   269,
+   203,
+   228
+  ],
+  "reveal": "moon",
+  "lines": [],
+  "collect": "0c|1k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   129,
+   74,
+   121,
+   176,
+   265
+  ],
+  "reveal": null,
+  "lines": [],
+  "collect": "2c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   90,
+   0,
+   93,
+   245,
+   2
+  ],
+  "reveal": "moon",
+  "lines": [],
+  "collect": "1c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 10,
+  "stops": [
+   61,
+   68,
+   227,
+   203,
+   229
+  ],
+  "reveal": null,
+  "lines": [
+   "33:capsulex3"
+  ],
+  "collect": "0c|1k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   210,
+   220,
+   150,
+   58,
+   87
+  ],
+  "reveal": "moon",
+  "lines": [],
+  "collect": "0c|1k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   119,
+   262,
+   201,
+   54,
+   41
+  ],
+  "reveal": null,
+  "lines": [],
+  "collect": "2c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   220,
+   53,
+   25,
+   119,
+   81
+  ],
+  "reveal": null,
+  "lines": [],
+  "collect": "1c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   248,
+   203,
+   106,
+   245,
+   75
+  ],
+  "reveal": "void",
+  "lines": [],
+  "collect": "0c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   87,
+   198,
+   213,
+   17,
+   3
+  ],
+  "reveal": "gear",
+  "lines": [],
+  "collect": "2c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 30,
+  "stops": [
+   78,
+   93,
+   149,
+   239,
+   220
+  ],
+  "reveal": "capsule",
+  "lines": [
+   "1:capsulex3",
+   "11:capsulex3",
+   "17:capsulex3"
+  ],
+  "collect": "0c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   56,
+   7,
+   204,
+   226,
+   151
+  ],
+  "reveal": "rocket",
+  "lines": [],
+  "collect": "0c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   35,
+   249,
+   228,
+   201,
+   173
   ],
   "reveal": "shard",
   "lines": [],
+  "collect": "0c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   97,
+   168,
+   156,
+   15,
+   32
+  ],
+  "reveal": "gear",
+  "lines": [],
+  "collect": "1c|0k|x1|0",
+  "respins": [],
   "bonus": null
  },
  {
   "stake": 1000,
   "win": 20,
   "stops": [
-   37,
-   224,
-   251,
-   257,
-   85
+   35,
+   14,
+   270,
+   217,
+   108
   ],
   "reveal": null,
   "lines": [
-   "29:gearx3"
+   "25:shardx3"
   ],
+  "collect": "0c|0k|x1|0",
+  "respins": [],
   "bonus": null
  },
  {
   "stake": 1000,
   "win": 0,
   "stops": [
-   12,
-   226,
-   19,
-   46,
-   28
+   133,
+   182,
+   259,
+   178,
+   197
+  ],
+  "reveal": "shard",
+  "lines": [],
+  "collect": "0c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   76,
+   89,
+   236,
+   239,
+   250
   ],
   "reveal": "star",
   "lines": [],
+  "collect": "0c|0k|x1|0",
+  "respins": [],
   "bonus": null
  },
  {
   "stake": 1000,
   "win": 0,
   "stops": [
-   138,
-   64,
-   5,
-   13,
-   141
+   85,
+   62,
+   211,
+   46,
+   220
   ],
-  "reveal": "planet",
+  "reveal": "antenna",
   "lines": [],
+  "collect": "0c|0k|x1|0",
+  "respins": [],
   "bonus": null
  },
  {
   "stake": 1000,
   "win": 0,
   "stops": [
-   125,
-   262,
-   66,
-   246,
-   244
+   80,
+   217,
+   158,
+   237,
+   29
   ],
   "reveal": null,
   "lines": [],
+  "collect": "0c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   55,
+   128,
+   116,
+   125,
+   210
+  ],
+  "reveal": "star",
+  "lines": [],
+  "collect": "0c|1k|x2|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   79,
+   73,
+   13,
+   8,
+   187
+  ],
+  "reveal": "capsule",
+  "lines": [],
+  "collect": "1c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 30,
+  "stops": [
+   118,
+   178,
+   47,
+   54,
+   167
+  ],
+  "reveal": "antenna",
+  "lines": [
+   "6:antennax3",
+   "36:antennax3",
+   "44:antennax3"
+  ],
+  "collect": "0c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   274,
+   129,
+   273,
+   108,
+   59
+  ],
+  "reveal": null,
+  "lines": [],
+  "collect": "0c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 60,
+  "stops": [
+   193,
+   147,
+   73,
+   31,
+   21
+  ],
+  "reveal": "antenna",
+  "lines": [
+   "5:antennax3",
+   "21:antennax3",
+   "31:antennax3",
+   "35:antennax3",
+   "41:antennax3",
+   "43:antennax3"
+  ],
+  "collect": "2c|0k|x5|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 60,
+  "stops": [
+   149,
+   13,
+   1,
+   103,
+   121
+  ],
+  "reveal": "capsule",
+  "lines": [
+   "7:capsulex3",
+   "24:capsulex3",
+   "30:capsulex3",
+   "40:capsulex3",
+   "47:capsulex3",
+   "49:capsulex3"
+  ],
+  "collect": "0c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 90,
+  "stops": [
+   182,
+   49,
+   227,
+   226,
+   18
+  ],
+  "reveal": null,
+  "lines": [
+   "19:capsulex3",
+   "37:capsulex5"
+  ],
+  "collect": "1c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   143,
+   175,
+   236,
+   19,
+   176
+  ],
+  "reveal": "planet",
+  "lines": [],
+  "collect": "0c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   20,
+   199,
+   67,
+   78,
+   264
+  ],
+  "reveal": "shard",
+  "lines": [],
+  "collect": "1c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 40,
+  "stops": [
+   234,
+   192,
+   200,
+   206,
+   2
+  ],
+  "reveal": "gear",
+  "lines": [
+   "15:shardx3",
+   "33:shardx3"
+  ],
+  "collect": "1c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   124,
+   200,
+   20,
+   49,
+   119
+  ],
+  "reveal": "comet",
+  "lines": [],
+  "collect": "4c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 40,
+  "stops": [
+   185,
+   240,
+   71,
+   160,
+   38
+  ],
+  "reveal": "antenna",
+  "lines": [
+   "17:shardx3",
+   "31:shardx3"
+  ],
+  "collect": "1c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   128,
+   168,
+   81,
+   177,
+   71
+  ],
+  "reveal": null,
+  "lines": [],
+  "collect": "0c|0k|x1|0",
+  "respins": [],
+  "bonus": null
+ },
+ {
+  "stake": 1000,
+  "win": 0,
+  "stops": [
+   70,
+   206,
+   263,
+   62,
+   49
+  ],
+  "reveal": "antenna",
+  "lines": [],
+  "collect": "0c|0k|x1|0",
+  "respins": [],
   "bonus": null
  }
 ]
