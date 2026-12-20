@@ -21,7 +21,10 @@ export type Sfx =
   | 'collect'
   | 'collectBoom'
   | 'charge'
-  | 'respin';
+  | 'respin'
+  | 'heartbeat'
+  | 'riser'
+  | 'slam';
 
 export class SynthAudio {
   private ctx: AudioContext | null = null;
@@ -201,6 +204,26 @@ export class SynthAudio {
         this.tone(300, 0, 0.35, 'sawtooth', 0.12, 1200);
         this.tone(600, 0.1, 0.35, 'triangle', 0.2, 1800);
         this.noise(0, 0.3, 2500, 0.1);
+        break;
+      case 'heartbeat': {
+        // Latido doble (lub-dub), cada vez más agudo y fuerte.
+        const g = 0.45 + Math.min(n, 6) * 0.07;
+        const f = 62 + Math.min(n, 6) * 6;
+        this.tone(f, 0, 0.16, 'sine', g, f * 0.6);
+        this.tone(f * 0.85, 0.13, 0.14, 'sine', g * 0.7, f * 0.5);
+        break;
+      }
+      case 'riser':
+        this.tone(140, 0, 1.3, 'sawtooth', 0.06, 900);
+        this.tone(280, 0, 1.3, 'triangle', 0.08, 1800);
+        this.noise(0, 1.3, 1800, 0.06);
+        break;
+      case 'slam':
+        this.tone(70, 0, 0.6, 'sine', 0.8, 30);
+        this.noise(0, 0.4, 600, 0.3);
+        [784, 1047, 1319, 1568].forEach((fr, i) => {
+          this.tone(fr, 0.04 + i * 0.05, 0.4, 'triangle', 0.16);
+        });
         break;
       case 'error':
         this.tone(200, 0, 0.18, 'square', 0.2);

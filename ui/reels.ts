@@ -545,21 +545,30 @@ export class ReelView {
       t.sprite.destroy();
     }
     this.stackTiles = [];
-    // Fondo opaco bajo las pilas: los símbolos que giran por debajo no se transparentan.
-    this.stackBack.clear();
-    for (const st of stacks) {
-      const top = Math.max(0, st.top);
-      const bottom = Math.min(ROWS - 1, st.bottom);
-      if (bottom >= top) {
-        this.stackBack
-          .rect(st.reel * CELL, top * CELL, CELL, (bottom - top + 1) * CELL)
-          .fill(st.reel % 2 ? 0x121a3a : 0x0f1631);
-      }
-    }
+    this.drawStackBack(stacks);
     for (const st of stacks) {
       for (let row = st.top; row <= st.bottom; row++) this.addStackTile(st.reel, row, symbol);
     }
     this.overlayDirty = true;
+  }
+
+  /**
+   * Fondo opaco bajo las pilas: los símbolos que giran por debajo no se transparentan.
+   * `skip` excluye celdas (p. ej. filas de extensión que aún no han aparecido).
+   */
+  drawStackBack(
+    stacks: readonly MysteryStack[],
+    skip: (reel: number, row: number) => boolean = () => false,
+  ): void {
+    this.stackBack.clear();
+    for (const st of stacks) {
+      for (let row = Math.max(0, st.top); row <= Math.min(ROWS - 1, st.bottom); row++) {
+        if (skip(st.reel, row)) continue;
+        this.stackBack
+          .rect(st.reel * CELL, row * CELL, CELL, CELL)
+          .fill(st.reel % 2 ? 0x121a3a : 0x0f1631);
+      }
+    }
   }
 
   /** Quita el fondo opaco de las pilas (durante la caída, mientras no hay giro). */

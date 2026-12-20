@@ -240,6 +240,22 @@ Cada botón **emite el mismo evento real** que usa el juego (no hay efectos "de 
     3. Sobrepaso de 26 px.
     4. Impacto independiente por pila: onda, 90 partículas, chispas laterales, flash, vibración y zoom.
     5. Rebote elástico.
+- **Orden de la tirada de Free Spins y suspense de las «?» (v0.3.1, corrige el fallo «giran y bajan antes de la siguiente tirada»):**
+  - Antes, tras el revelado y los premios, las pilas bajaban **antes** de girar la siguiente tirada. Parecía un fallo: el «?» se volteaba y caía sin que nada hubiera girado.
+  - Ahora cada tirada sigue este orden:
+    1. **Recarga:** el símbolo revelado vuelve a ser «?», con aplastamiento y destello. La loseta nunca desaparece, así que no se ve el hueco oscuro.
+    2. **Giro:** los rodillos giran con las pilas quietas en su sitio anterior. Bajo la pila se ve el símbolo real del rodillo; ya no aparece un «?» falso donde va a caer.
+    3. **Caída:** con los rodillos parados, las pilas bajan una fila: carga de 0,75 s, desplome, impacto y rebote. Si hubo baliza, la extensión surge con su fondo, sin caja oscura vacía.
+    4. **Multiplicador:** golpe al subir.
+    5. **Suspense** (`mysterySuspense`, 1,35 s en Free Spins y 0,7 s en el juego base):
+       - las «?» laten con un latido doble que se acelera (6 golpes, cada uno más grave y fuerte);
+       - un marco de luz se engrosa y pasa de violeta a dorado;
+       - vibración creciente, chispas y zoom de cámara progresivo;
+       - un instante congelado antes del volteo.
+    6. **Revelado:** la primera «?» se resiste: vibra, se estira, gira despacio y estalla con onda. El resto cae en cascada rápida. Si el símbolo es premium (comodín, moneda, planeta, luna, cohete o estrella), remata un golpe con flash, onda dorada, lluvia de monedas y el sonido `slam`.
+  - Corregido también: el volteo usaba una copia superpuesta mientras la loseta seguía visible (imagen doble). Ahora la loseta se oculta antes de voltear y se restaura con su escala exacta.
+  - Galería: `seq-fs-spin` reproduce la tirada completa. El test E2E «recarga → caída → suspense → revelado» comprueba el orden de los eventos, el número de volteos, el golpe premium, el símbolo real en la fila liberada y que no queden animaciones vivas.
+  - Captura: `docs/anim/v31-fs-order-sheet.png`.
 - **Pantalla completa (v0.3.0):** la página entera es la máquina.
   - Aviso +18 y cabecera con marcadores.
   - Rodillos a toda la altura disponible.

@@ -24,6 +24,10 @@ export type PresentationEvent =
   | { type: 'collectDone'; cx: number }
   | { type: 'respin'; index: number }
   | { type: 'stackAnticipate' }
+  | { type: 'stackRecharge' }
+  | { type: 'suspenseStart'; cells: number }
+  | { type: 'suspenseBeat'; index: number; total: number }
+  | { type: 'revealSlam'; symbol: string }
   | { type: 'stackLand'; reels: number }
   | { type: 'stackExtend'; rows: number }
   | { type: 'multiplierUp'; value: number }

@@ -222,6 +222,7 @@ test.describe('galería: secuencias dramáticas', () => {
     'g-seq-collect-multi',
     'g-seq-respin',
     'g-seq-descend',
+    'g-seq-fs-spin',
     'g-seq-extend',
     'g-seq-multiplier',
   ];
@@ -287,6 +288,45 @@ test.describe('galería: secuencias dramáticas', () => {
     expect(after[0]?.[3]).toBe('comet:6000');
     expect(after[2]?.[1]).toBe('multi:3');
     expect(after[4]?.[2]).toBe('collector');
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('galería: tirada de Free Spins (orden de las "?")', () => {
+  test('recarga → caída → suspense → revelado, en ese orden y sin restos', async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors = await open(page);
+    await page.getByTestId('g-speed').selectOption('2');
+    await page.getByTestId('g-seq-fs-spin').click();
+    await expect(page.getByTestId('gallery-status')).toContainText('seq-fs-spin: terminado', {
+      timeout: 60_000,
+    });
+    const ev = await page.evaluate(() => window.__gallery.events());
+    const at = (t: string): number => ev.indexOf(t);
+    // Las pilas vuelven a ser "?" antes de bajar; bajan antes del suspense; el volteo llega al final.
+    expect(at('stackRecharge')).toBeGreaterThanOrEqual(0);
+    expect(at('stackRecharge')).toBeLessThan(at('stackAnticipate'));
+    expect(at('stackAnticipate')).toBeLessThan(at('stackLand'));
+    expect(ev.lastIndexOf('stackLand')).toBeLessThan(at('suspenseStart'));
+    expect(at('suspenseStart')).toBeLessThan(at('suspenseBeat'));
+    expect(ev.lastIndexOf('suspenseBeat')).toBeLessThan(at('revealCell'));
+    // 2 pilas (4 + 3 celdas visibles tras bajar) → 7 volteos y un golpe premium al final.
+    expect(ev.filter((e) => e === 'stackLand')).toHaveLength(2);
+    expect(ev.filter((e) => e === 'revealCell')).toHaveLength(7);
+    expect(ev.filter((e) => e === 'revealSlam')).toHaveLength(1);
+    expect(ev.lastIndexOf('revealCell')).toBeLessThan(at('revealSlam'));
+    const vis = await page.evaluate(() => window.__gallery.visible());
+    for (let f = 1; f <= 4; f++) expect(vis[1]?.[f]).toBe('void');
+    for (let f = 2; f <= 4; f++) expect(vis[3]?.[f]).toBe('void');
+    // La fila que la pila deja libre muestra el símbolo real, no una "?".
+    expect(vis[1]?.[0]).toBe('gear');
+    expect(vis[3]?.[1]).toBe('moon');
+    await expect
+      .poll(
+        () => page.evaluate(() => window.__gallery.fxActive() + window.__gallery.animActive()),
+        { timeout: 10_000 },
+      )
+      .toBe(0);
     expect(errors).toEqual([]);
   });
 });

@@ -1,12 +1,14 @@
 /**
  * Secuencias de presentación dramáticas (solo visuales; el motor ya decidió todo):
- *  - revealMystery : las nebulosas se voltean una a una y revelan el símbolo.
+ *  - rechargeStacks: tras los premios, las pilas vuelven a ser "?" antes de la siguiente tirada.
+ *  - mysterySuspense: latido creciente, carga de luz y zoom antes del revelado (intriga).
+ *  - revealMystery : la primera "?" se voltea despacio y el resto en cascada; golpe extra si es premium.
  *  - coinHops      : las monedas (cometas) saltan una tras otra, cada salto con su sonido creciente.
  *  - coinValues    : las monedas saltan, se voltean y muestran su valor (x1, x2… × apuesta) en su celda.
  *  - multiplyCoins : los Multi lanzan rayos y multiplican el valor de todas las monedas.
  *  - collectCoins  : las monedas vuelan al Colector; su contador sube moneda a moneda.
  *  - respinCard    : cartel de respin concedido por el Colector.
- *  - descendStacks : las pilas de nebulosas de los Free Spins bajan con anticipación, caída, impacto y
+ *  - descendStacks : tras parar los rodillos, las pilas de "?" bajan con anticipación, caída, impacto y
  *                    asentamiento; sube el multiplicador con golpe de luz.
  * Todo corre en el Animator (delta time) y emite eventos para que el audio se sincronice.
  */
@@ -51,90 +53,272 @@ export class Sequences {
     if (col) col[row] = id;
   }
 
+  // ------------------------------------------------------------------ suspense previo al revelado
+  /**
+   * Intriga antes del revelado: las "?" laten como un corazón cada vez más rápido, se cargan de luz,
+   * vibran y la cámara se acerca poco a poco. Termina con un instante de silencio (inhalación).
+   * `intense` (Free Spins) alarga y endurece la carga.
+   */
+  async mysterySuspense(
+    cells: readonly (readonly [number, number])[],
+    intense: boolean,
+  ): Promise<void> {
+    if (cells.length === 0) return;
+    const v = this.v;
+    const a = v.anim;
+    const base = CELL / 256;
+    const inStack = (r: number, f: number): boolean =>
+      v.tiles.some((t) => t.reel === r && t.row === f);
+    // Las "?" sueltas (no de pila) reciben una loseta temporal para poder animarlas igual.
+    const loose = cells
+      .filter(([r, f]) => !inStack(r, f))
+      .map(([r, f]) => {
+        const spr = v.symbolSprite('nebula');
+        const { x, y } = center(r, f);
+        spr.position.set(x, y);
+        v.effectLayer.addChild(spr);
+        return { sprite: spr, reel: r, row: f };
+      });
+    const targets = [...v.tiles.filter((t) => t.row >= 0 && t.row < ROWS), ...loose];
+    const duration = intense ? 1.35 : 0.7;
+    const beats = intense ? [0, 0.3, 0.52, 0.68, 0.8, 0.89] : [0, 0.45, 0.75];
+    let nextBeat = 0;
+    const halo = new Graphics();
+    v.effectLayer.addChild(halo);
+    v.bus.emit({ type: 'suspenseStart', cells: cells.length });
+    await a.value({
+      from: 0,
+      to: 1,
+      duration,
+      onValue: (k) => {
+        while (nextBeat < beats.length && k >= (beats[nextBeat] ?? 2)) {
+          v.bus.emit({ type: 'suspenseBeat', index: nextBeat, total: beats.length });
+          for (const t of targets)
+            v.fx.glow(
+              t.sprite.x,
+              t.sprite.y,
+              CELL * (1.2 + 0.35 * nextBeat),
+              0xe056fd,
+              0.35 + 0.1 * nextBeat,
+            );
+          nextBeat++;
+        }
+        // Latido: pico justo tras cada golpe, más fuerte según avanza.
+        const last = beats[Math.max(0, nextBeat - 1)] ?? 0;
+        const since = Math.max(0, k - last) * duration;
+        const thump = Math.exp(-since * 9) * (0.06 + 0.1 * k);
+        const amp = k * k;
+        halo.clear();
+        for (const t of targets) {
+          const jx = Math.sin(k * 140 + t.row * 2.1 + t.reel) * 5 * amp;
+          const jy = Math.cos(k * 120 + t.reel * 1.3) * 3 * amp;
+          t.sprite.x = t.reel * CELL + CELL / 2 + jx;
+          t.sprite.y = (t.row + 0.5) * CELL + jy;
+          t.sprite.scale.set(base * (1 + thump));
+          t.sprite.rotation = Math.sin(k * 90 + t.reel) * 0.05 * amp;
+          halo.roundRect(t.reel * CELL + 6, t.row * CELL + 6, CELL - 12, CELL - 12, 26).stroke({
+            color: k > 0.75 ? 0xfff3a0 : 0xe056fd,
+            width: 4 + 8 * amp,
+            alpha: 0.25 + 0.6 * amp,
+          });
+        }
+        if (intense) v.punch(0.05 * amp);
+        if (k > 0.4) v.shake(3 * amp);
+        if (Math.random() < 0.5 * k) {
+          const t = targets[Math.floor(Math.random() * targets.length)];
+          if (t)
+            v.fx.burst({
+              x: t.sprite.x,
+              y: t.sprite.y,
+              count: 2,
+              colors: [0xe056fd, 0xffffff, 0xffd32a],
+              kind: 'spark',
+              speed: [60, 220],
+              life: [0.2, 0.5],
+              size: [0.1, 0.3],
+            });
+        }
+      },
+    }).done;
+    // Inhalación: todo se congela un instante antes del primer volteo.
+    halo.clear();
+    for (const t of targets) {
+      t.sprite.x = t.reel * CELL + CELL / 2;
+      t.sprite.y = (t.row + 0.5) * CELL;
+      t.sprite.rotation = 0;
+      t.sprite.scale.set(base * 1.04);
+    }
+    await a.wait(intense ? 0.18 : 0.08).done;
+    halo.destroy();
+    for (const t of targets) t.sprite.scale.set(base);
+    for (const l of loose) l.sprite.destroy();
+  }
+
   // ------------------------------------------------------------------ revelado
+  /**
+   * Revela las "?": la primera se voltea despacio (máxima intriga), el resto cae en cascada rápida.
+   * Con `premium` (comodín, monedas, símbolos altos) remata con un golpe de luz y onda expansiva.
+   */
   async revealMystery(
     cells: readonly (readonly [number, number])[],
     newId: string,
     finalGrid: readonly (readonly string[])[],
+    premium = false,
   ): Promise<void> {
+    const v = this.v;
     const ordered = [...cells].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     const total = ordered.length;
-    const stagger = Math.min(0.2, 1.4 / Math.max(1, total));
-    await Promise.all(
-      ordered.map(([r, f], i) => this.flipCell(r, f, newId, i, total, i * stagger)),
-    );
-    this.v.setGrid(finalGrid);
-    for (const t of this.v.tiles) {
-      t.sprite.texture = this.v.symbolTexture(newId);
+    // Las losetas de pila se ocultan ya: el volteo lo hace una copia exacta (sin dobles imágenes).
+    const overlays = ordered.map(([r, f]) => {
+      const spr = v.symbolSprite('nebula');
+      const { x, y } = center(r, f);
+      spr.position.set(x, y);
+      v.effectLayer.addChild(spr);
+      const tile = v.tiles.find((t) => t.reel === r && t.row === f);
+      if (tile) tile.sprite.visible = false;
+      this.setCell(r, f, '');
+      return spr;
+    });
+    if (total > 0) {
+      const first = ordered[0];
+      const firstSpr = overlays[0];
+      if (first && firstSpr)
+        await this.flipCell(first[0], first[1], firstSpr, newId, 0, total, true);
+      const stagger = Math.min(0.11, 0.9 / Math.max(1, total));
+      await Promise.all(
+        ordered.slice(1).map(([r, f], i) => {
+          const spr = overlays[i + 1];
+          if (!spr) return Promise.resolve(true);
+          return v.anim
+            .wait(i * stagger)
+            .done.then((ok) => (ok ? this.flipCell(r, f, spr, newId, i + 1, total, false) : false));
+        }),
+      );
+    }
+    for (const t of v.tiles) {
+      t.sprite.texture = v.symbolTexture(newId);
       t.sprite.visible = true;
+      t.sprite.scale.set(CELL / 256);
+    }
+    v.setGrid(finalGrid);
+    for (const spr of overlays) spr.destroy();
+    if (premium && total > 0) {
+      v.bus.emit({ type: 'revealSlam', symbol: newId });
+      v.fx.flash(0xfff3a0, 0.5, 0.45);
+      v.shake(26);
+      v.punch(0.09);
+      for (const [r, f] of ordered) {
+        const { x, y } = center(r, f);
+        v.fx.lightBurst(x, y, 0xffd32a, 420, 0.7);
+      }
+      const [r0, f0] = ordered[Math.floor(total / 2)] ?? [2, 2];
+      const c = center(r0, f0);
+      v.fx.shockwave(c.x, c.y, 0xffd32a, 900, 0.8);
+      v.fx.coinRain(20);
     }
   }
 
-  private flipCell(
+  private async flipCell(
     r: number,
     f: number,
+    spr: Sprite,
     newId: string,
     index: number,
     total: number,
-    delay: number,
+    slow: boolean,
   ): Promise<boolean> {
     const v = this.v;
     const { x, y } = center(r, f);
-    const tile = v.tiles.find((t) => t.reel === r && t.row === f);
-    const spr = v.symbolSprite('nebula');
-    spr.position.set(x, y);
-    v.effectLayer.addChild(spr);
-    const base = spr.scale.x;
-    // Ocultamos lo que hay debajo mientras el volteo deja ver el fondo.
-    const hold = v.grid[r]?.[f];
-    const finish = (): void => {
-      spr.destroy();
-      if (v.grid[r]) v.grid[r][f] = newId;
-      if (tile) tile.sprite.visible = true;
-    };
-    const run = async (): Promise<boolean> => {
-      if (delay > 0 && !(await v.anim.wait(delay).done)) return false;
-      if (v.grid[r]) v.grid[r][f] = '';
-      if (tile) tile.sprite.visible = false;
-      v.fx.glow(x, y, CELL * 1.5, 0xe056fd, 0.5);
-      // Vibración de carga + giro hacia el canto.
-      await v.anim.tween({
-        target: spr.scale,
-        to: { x: 0, y: base * 1.18 },
-        duration: 0.2,
-        ease: cubicIn,
-        onUpdate: (p) => {
-          spr.rotation = Math.sin(p * 18) * 0.12 * p;
-        },
-      }).done;
-      spr.texture = v.symbolTexture(newId);
-      spr.rotation = 0;
-      v.bus.emit({ type: 'revealCell', index, total });
-      v.fx.burst({
-        x,
-        y,
-        count: 16,
-        colors: [0xffffff, 0xe056fd, 0xffd32a],
-        kind: 'spark',
-        speed: [120, 420],
-        life: [0.3, 0.7],
-        size: [0.15, 0.4],
-      });
-      await v.anim.parallel([
-        v.anim.tween({
-          target: spr.scale,
+    const base = CELL / 256;
+    v.fx.glow(x, y, CELL * (slow ? 2 : 1.5), 0xe056fd, slow ? 0.9 : 0.5);
+    // Giro hacia el canto: el primero se resiste (vibra y se estira) antes de ceder.
+    const ok = await v.anim.tween({
+      target: spr.scale,
+      to: { x: 0, y: base * (slow ? 1.26 : 1.14) },
+      duration: slow ? 0.42 : 0.16,
+      ease: cubicIn,
+      onUpdate: (p) => {
+        spr.rotation = Math.sin(p * (slow ? 30 : 18)) * (slow ? 0.16 : 0.1) * p;
+      },
+    }).done;
+    spr.texture = v.symbolTexture(newId);
+    spr.rotation = 0;
+    v.bus.emit({ type: 'revealCell', index, total });
+    if (!ok) {
+      spr.scale.set(base);
+      return false;
+    }
+    v.fx.burst({
+      x,
+      y,
+      count: slow ? 36 : 16,
+      colors: [0xffffff, 0xe056fd, 0xffd32a],
+      kind: 'spark',
+      speed: [120, slow ? 560 : 420],
+      life: [0.3, 0.8],
+      size: [0.15, 0.45],
+    });
+    if (slow) {
+      v.fx.shockwave(x, y, 0xe056fd, 360, 0.5);
+      v.shake(10);
+    }
+    await v.anim.tween({
+      target: spr.scale,
+      to: { x: base, y: base },
+      duration: slow ? 0.5 : 0.32,
+      ease: backOut,
+    }).done;
+    spr.scale.set(base);
+    return true;
+  }
+
+  /** Las pilas vuelven a ser "?" (volteo rápido) antes de la siguiente tirada. */
+  async rechargeStacks(): Promise<void> {
+    const v = this.v;
+    const a = v.anim;
+    const base = CELL / 256;
+    const nebula = v.symbolTexture('nebula');
+    const tiles = v.tiles.filter((t) => t.sprite.texture !== nebula);
+    if (tiles.length === 0) return;
+    v.bus.emit({ type: 'stackRecharge' });
+    // Aplastamiento + destello (la loseta nunca desaparece: no se ve el fondo vacío).
+    await a.parallel(
+      tiles.map((t) =>
+        a.tween({
+          target: t.sprite.scale,
+          to: { x: base * 1.12, y: base * 0.72 },
+          duration: 0.1,
+          ease: quadIn,
+        }),
+      ),
+    );
+    for (const t of tiles) {
+      t.sprite.texture = nebula;
+      if (t.row >= 0 && t.row < ROWS) {
+        v.fx.glow(t.sprite.x, t.sprite.y, CELL * 1.3, 0xb06cff, 0.55);
+        v.fx.burst({
+          x: t.sprite.x,
+          y: t.sprite.y,
+          count: 5,
+          colors: [0xe056fd, 0xffffff],
+          kind: 'spark',
+          speed: [60, 200],
+          life: [0.2, 0.45],
+          size: [0.1, 0.25],
+        });
+      }
+    }
+    await a.parallel(
+      tiles.map((t) =>
+        a.tween({
+          target: t.sprite.scale,
           to: { x: base, y: base },
-          duration: 0.38,
+          duration: 0.22,
           ease: backOut,
         }),
-      ]);
-      return true;
-    };
-    return run().then((ok) => {
-      if (hold !== undefined && !ok && v.grid[r]) v.grid[r][f] = hold;
-      finish();
-      return ok;
-    });
+      ),
+    );
+    for (const t of tiles) t.sprite.scale.set(base);
   }
 
   // ------------------------------------------------------------------ monedas que saltan
@@ -556,7 +740,7 @@ export class Sequences {
     await a.value({
       from: 0,
       to: 1,
-      duration: 1.0,
+      duration: 0.75,
       onValue: (k) => {
         const amp = k * k;
         const lift = -22 * cubicOut(Math.min(1, k * 1.3));
@@ -677,15 +861,16 @@ export class Sequences {
     v.fx.coinRain(16);
 
     // 4) Recarga: vuelven a ser nebulosas (misterio) con pulso de luz.
-    for (const t of v.tiles) t.sprite.texture = v.symbolTexture('nebula');
     v.setStacks(after);
 
-    // 5) Extensión (baliza): filas nuevas surgen una a una.
+    // 5) Extensión (baliza): filas nuevas surgen una a una (su fondo aparece con ellas).
     const known = new Set<string>();
     for (const s of before) {
       for (let r = s.top; r <= s.bottom; r++) known.add(`${s.reel},${r + shiftOf(s.reel)}`);
     }
     const fresh = v.tiles.filter((t) => !known.has(`${t.reel},${t.row}`));
+    const pending = new Set(fresh.map((t) => `${t.reel},${t.row}`));
+    if (pending.size > 0) v.drawStackBack(after, (r, f) => pending.has(`${r},${f}`));
     if (fresh.length > 0) {
       v.bus.emit({ type: 'stackExtend', rows: fresh.length });
       for (const t of fresh) t.sprite.scale.set(0);
@@ -695,6 +880,8 @@ export class Sequences {
           const x = t.reel * CELL + CELL / 2;
           const y = (t.row + 0.5) * CELL;
           v.fx.lightBurst(x, Math.max(30, y), 0xe056fd, 380, 0.6);
+          pending.delete(`${t.reel},${t.row}`);
+          v.drawStackBack(after, (r, f) => pending.has(`${r},${f}`));
           await a.tween({
             target: t.sprite.scale,
             to: { x: base, y: base },
@@ -703,6 +890,7 @@ export class Sequences {
           }).done;
         }),
       );
+      v.drawStackBack(after);
     }
     await a.wait(0.25).done;
   }

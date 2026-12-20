@@ -102,6 +102,18 @@ view.bus.on('collectDone', () => {
 view.bus.on('respin', () => {
   audio.play('respin');
 });
+view.bus.on('stackRecharge', () => {
+  audio.play('flip');
+});
+view.bus.on('suspenseStart', () => {
+  audio.play('riser');
+});
+view.bus.on('suspenseBeat', (e) => {
+  audio.play('heartbeat', e.index);
+});
+view.bus.on('revealSlam', () => {
+  audio.play('slam');
+});
 view.bus.on('stackAnticipate', () => {
   audio.play('rumble');
 });
@@ -132,6 +144,8 @@ view.bus.on('multiplierUp', () => {
 const qualityParam = params.get('quality');
 const savedQuality = qualityParam ?? localStorage.getItem('nebula-quality') ?? 'auto';
 const NAMES = new Map(GAME_CONFIG.symbols.map((s) => [s.id, s.name]));
+/** Revelados que merecen golpe extra: comodín, monedas y símbolos altos. */
+const PREMIUM = new Set(['void', 'comet', 'planet', 'moon', 'rocket', 'star']);
 
 // ------------------------------------------------------------------ estado UI
 let betIndex = GAME_CONFIG.bet.defaultLevel;
@@ -266,11 +280,12 @@ async function animateStage(
   stage: StageResult,
   winSoFar: { cx: number },
   betMc: number,
+  hooks: { intense?: boolean; beforeReveal?: (() => Promise<void>) | undefined } = {},
 ): Promise<void> {
   audio.play('spin');
-  const shown = stage.reelGrid.map((col, r) =>
-    col.map((id, f) => (stage.mysteryMask[r]?.[f] ? 'nebula' : id)),
-  );
+  // Rejilla de los rodillos tal cual (las "?" sueltas ya son nebulosas). Bajo las pilas queda el
+  // símbolo real: así la celda donde aterriza una pila no muestra una "?" antes de tiempo.
+  const shown = stage.reelGrid.map((col) => [...col]);
   const strips = GAME_CONFIG.reelSets[stage.reelSet];
   const plans: ReelPlan[] = shown.map((final, r) => ({
     strip: strips[r] ?? [],
@@ -280,17 +295,20 @@ async function animateStage(
   view.setTimeScale(speedFactor > 0 ? 1 / speedFactor : 100);
   await view.spin(plans, { instant: speedFactor <= 0 || reducedMotion() });
   view.setGrid(shown);
+  if (hooks.beforeReveal) await hooks.beforeReveal();
   if (stage.reveal) {
-    await wait(350);
     if (animated()) {
       const cells: [number, number][] = [];
       for (const [r, col] of stage.mysteryMask.entries()) {
         for (const [f, m] of col.entries()) if (m) cells.push([r, f]);
       }
+      await wait(120);
+      await view.seq.mysterySuspense(cells, hooks.intense ?? false);
       audio.play('reveal');
-      await view.seq.revealMystery(cells, stage.reveal, stage.grid);
+      await view.seq.revealMystery(cells, stage.reveal, stage.grid, PREMIUM.has(stage.reveal));
       view.flash();
     } else {
+      await wait(350);
       view.flash();
       audio.play('reveal');
       view.setGrid(stage.grid);
@@ -463,30 +481,41 @@ async function present(r: RoundResult): Promise<void> {
     }
     view.setMultiplierBadge(b.startMultiplier);
     for (const s of b.spins) {
+      const prev = b.spins[s.index - 1];
+      const dramatic = animated() && prev !== undefined;
       view.setSpinBadge(`TIRADA ${s.index + 1}`, animated());
-      view.setStacks(s.stacksBefore);
-      view.setMultiplierBadge(s.multiplier);
-      $('hud-mult').textContent = `x${s.multiplier}`;
       $('hud-bonus').textContent = `${b.kind} · tirada ${s.index + 1}`;
-      await animateStage(s, winSoFar, betMc);
+      if (dramatic) {
+        // Orden de la tirada: las "?" vuelven a ser misterio → giran los rodillos con las pilas
+        // quietas → las pilas bajan una fila (golpe) → sube el multiplicador → suspense → revelado.
+        await view.seq.rechargeStacks();
+      } else {
+        view.setStacks(s.stacksBefore);
+        view.setMultiplierBadge(s.multiplier);
+        $('hud-mult').textContent = `x${s.multiplier}`;
+      }
+      await animateStage(s, winSoFar, betMc, {
+        intense: true,
+        beforeReveal: dramatic
+          ? async () => {
+              await view.seq.descendStacks(prev.stacksBefore, s.stacksBefore, {
+                symbol: 'nebula',
+                uncover: (r, f) => s.reelGrid[r]?.[f],
+              });
+              if (s.multiplier !== prev.multiplier) await view.seq.punchMultiplier(s.multiplier);
+              view.setMultiplierBadge(s.multiplier);
+              $('hud-mult').textContent = `x${s.multiplier}`;
+            }
+          : undefined,
+      });
       if (s.retriggers > 0) {
-        setMessage(`¡${s.retriggers} baliza(s)! Las nebulosas se alargan.`);
+        const revealed = s.reveal ? `${NAMES.get(s.reveal) ?? s.reveal} · ` : '';
+        setMessage(`${revealed}¡${s.retriggers} baliza(s)! Las nebulosas se alargarán.`);
         audio.play('bonus');
         await wait(500);
       }
-      const next = b.spins[s.index + 1];
-      if (animated()) {
-        await view.seq.descendStacks(s.stacksBefore, s.stacksAfter, {
-          symbol: s.reveal ?? 'nebula',
-          uncover: (r, f) => s.reelGrid[r]?.[f],
-        });
-        if (next) await view.seq.punchMultiplier(next.multiplier);
-        await wait(350);
-      } else {
-        view.setStacks(s.stacksAfter);
-        audio.play('nudge');
-        await wait(250);
-      }
+      await wait(animated() ? 450 : 250);
+      if (!animated()) audio.play('nudge');
     }
     view.setStacks([]);
     view.setMultiplierBadge(null);

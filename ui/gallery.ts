@@ -57,6 +57,10 @@ for (const t of [
   'collectDone',
   'respin',
   'stackAnticipate',
+  'stackRecharge',
+  'suspenseStart',
+  'suspenseBeat',
+  'revealSlam',
   'stackLand',
   'stackExtend',
   'multiplierUp',
@@ -350,7 +354,8 @@ const entries: Entry[] = [
         if (col) col[f] = symbol;
       }
       view.setGrid(view.grid);
-      await view.seq.revealMystery(cells, symbol, final);
+      await view.seq.mysterySuspense(cells, true);
+      await view.seq.revealMystery(cells, symbol, final, true);
       runs++;
       setStatus('seq-reveal: terminado');
     },
@@ -434,6 +439,46 @@ const entries: Entry[] = [
       view.setStacks([]);
       runs++;
       setStatus('seq-descend: terminado');
+    },
+  },
+  {
+    id: 'seq-fs-spin',
+    label: 'Tirada de Free Spins completa (recarga → caída → suspense → revelado)',
+    group: 'group-seq',
+    run: async () => {
+      const before = [
+        { reel: 1, top: 0, bottom: 4 },
+        { reel: 3, top: 1, bottom: 4 },
+      ];
+      const after = [
+        { reel: 1, top: 1, bottom: 5 },
+        { reel: 3, top: 2, bottom: 5 },
+      ];
+      view.setLabels([]);
+      view.setGrid(
+        view.grid.map((c, r) =>
+          c.map((_, f) => ['moon', 'gear', 'shard', 'capsule'][(r + f) % 4] ?? 'gear'),
+        ),
+      );
+      view.setStacks(before, 'rocket');
+      await view.seq.rechargeStacks();
+      await view.seq.descendStacks(before, after, {
+        symbol: 'nebula',
+        uncover: (r, f) => ['moon', 'gear', 'shard', 'capsule'][(r + f) % 4],
+      });
+      const cells: [number, number][] = [];
+      for (const st of after)
+        for (let f = Math.max(0, st.top); f <= Math.min(4, st.bottom); f++)
+          cells.push([st.reel, f]);
+      const final = view.grid.map((c) => [...c]);
+      for (const [r, f] of cells) {
+        const col = final[r];
+        if (col) col[f] = 'void';
+      }
+      await view.seq.mysterySuspense(cells, true);
+      await view.seq.revealMystery(cells, 'void', final, true);
+      runs++;
+      setStatus('seq-fs-spin: terminado');
     },
   },
   {

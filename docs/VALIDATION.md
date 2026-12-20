@@ -8,7 +8,7 @@
 | Comprobación                                                      | Comando                                                             | Resultado                                                          |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | Tests unitarios, golden, propiedades, estadísticos                | `npm test`                                                          | **216/216** ✅                                                     |
-| E2E (escritorio + móvil Pixel 7)                                  | `npm run e2e`                                                       | **82/82** ✅ (juego + galería × 2 dispositivos)                    |
+| E2E (escritorio + móvil Pixel 7)                                  | `npm run e2e`                                                       | **84/84** ✅ (juego + galería × 2 dispositivos)                    |
 | Tipado estricto (sin `any`)                                       | `npm run typecheck`                                                 | ✅ 0 errores                                                       |
 | Lint (`typescript-eslint` strict-type-checked, `no-explicit-any`) | `npm run lint`                                                      | ✅ 0 errores                                                       |
 | Formato                                                           | `npm run format:check`                                              | ✅                                                                 |
