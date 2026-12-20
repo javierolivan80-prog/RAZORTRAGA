@@ -49,10 +49,10 @@ describe('autoplay', () => {
   it('cuenta los giros y termina', () => {
     let st = startAutoplay(base);
     st = afterAutoplayRound(st, base, round);
-    expect(st).toEqual({ remaining: 2, running: true, stopReason: null });
+    expect(st).toEqual({ remaining: 2, running: true, stopReason: null, net: 0 });
     st = afterAutoplayRound(st, base, round);
     st = afterAutoplayRound(st, base, round);
-    expect(st).toEqual({ remaining: 0, running: false, stopReason: 'Giros completados' });
+    expect(st).toEqual({ remaining: 0, running: false, stopReason: 'Giros completados', net: 0 });
   });
 
   it('para al ganar, en bonus, bajo el límite y sin saldo', () => {
@@ -136,5 +136,61 @@ describe('recordatorio de sesión', () => {
     expect(formatDuration(0)).toBe('00:00');
     expect(formatDuration(65_000)).toBe('01:05');
     expect(formatDuration(3_725_000)).toBe('1:02:05');
+  });
+});
+
+describe('autoplay: límites de pérdida y de premio único', () => {
+  const base = { spins: 50, stopOnAnyWin: false, stopOnBonus: false, stopBelowBalance: 0 };
+  it('para cuando la pérdida neta de la serie alcanza el límite', () => {
+    const s = { ...base, lossLimit: 3000 };
+    let st = startAutoplay(s);
+    const round = { win: 0, bonus: false, balance: 1e9, nextStake: 1000, stake: 1000 };
+    st = afterAutoplayRound(st, s, round);
+    st = afterAutoplayRound(st, s, round);
+    expect(st.running).toBe(true);
+    expect(st.net).toBe(-2000);
+    st = afterAutoplayRound(st, s, round);
+    expect(st.running).toBe(false);
+    expect(st.stopReason).toBe('Límite de pérdida alcanzado');
+  });
+  it('los premios compensan la pérdida neta', () => {
+    const s = { ...base, lossLimit: 3000 };
+    let st = startAutoplay(s);
+    st = afterAutoplayRound(st, s, {
+      win: 0,
+      bonus: false,
+      balance: 1e9,
+      nextStake: 1000,
+      stake: 1000,
+    });
+    st = afterAutoplayRound(st, s, {
+      win: 5000,
+      bonus: false,
+      balance: 1e9,
+      nextStake: 1000,
+      stake: 1000,
+    });
+    expect(st.net).toBe(3000);
+    expect(st.running).toBe(true);
+  });
+  it('para con un premio único igual o mayor que el límite', () => {
+    const s = { ...base, singleWinLimit: 10_000 };
+    let st = startAutoplay(s);
+    st = afterAutoplayRound(st, s, {
+      win: 9_990,
+      bonus: false,
+      balance: 1e9,
+      nextStake: 1000,
+      stake: 1000,
+    });
+    expect(st.running).toBe(true);
+    st = afterAutoplayRound(st, s, {
+      win: 10_000,
+      bonus: false,
+      balance: 1e9,
+      nextStake: 1000,
+      stake: 1000,
+    });
+    expect(st.stopReason).toBe('Límite de premio único alcanzado');
   });
 });

@@ -26,42 +26,59 @@ export interface AutoplaySettings {
   stopOnBonus: boolean;
   /** Parar si el saldo cae por debajo de este valor (mc). 0 = desactivado. */
   stopBelowBalance: number;
+  /** Parar si la pérdida neta de la serie alcanza este valor (mc). 0 = desactivado. */
+  lossLimit?: number;
+  /** Parar si un solo premio alcanza este valor (mc). 0 = desactivado. */
+  singleWinLimit?: number;
 }
 
 export interface AutoplayState {
   readonly remaining: number;
   readonly running: boolean;
   readonly stopReason: string | null;
+  /** Resultado neto de la serie (premios − costes), en mc. */
+  readonly net?: number;
 }
 
 export function startAutoplay(s: AutoplaySettings): AutoplayState {
   if (!Number.isInteger(s.spins) || s.spins < 1) throw new RangeError('Nº de giros inválido');
-  return { remaining: s.spins, running: true, stopReason: null };
+  return { remaining: s.spins, running: true, stopReason: null, net: 0 };
 }
 
 /** Estado tras completar una ronda de autoplay. */
 export function afterAutoplayRound(
   st: AutoplayState,
   s: AutoplaySettings,
-  round: { win: number; bonus: boolean; balance: number; nextStake: number },
+  round: { win: number; bonus: boolean; balance: number; nextStake: number; stake?: number },
 ): AutoplayState {
   const remaining = st.remaining - 1;
+  const net = (st.net ?? 0) + round.win - (round.stake ?? 0);
   const stop = (reason: string): AutoplayState => ({
     remaining,
     running: false,
     stopReason: reason,
+    net,
   });
   if (s.stopOnBonus && round.bonus) return stop('Bonus conseguido');
   if (s.stopOnAnyWin && round.win > 0) return stop('Premio conseguido');
+  if ((s.singleWinLimit ?? 0) > 0 && round.win >= (s.singleWinLimit ?? 0))
+    return stop('Límite de premio único alcanzado');
+  if ((s.lossLimit ?? 0) > 0 && -net >= (s.lossLimit ?? 0))
+    return stop('Límite de pérdida alcanzado');
   if (s.stopBelowBalance > 0 && round.balance < s.stopBelowBalance)
     return stop('Saldo por debajo del límite');
   if (round.balance < round.nextStake) return stop('Saldo insuficiente');
   if (remaining <= 0) return stop('Giros completados');
-  return { remaining, running: true, stopReason: null };
+  return { remaining, running: true, stopReason: null, net };
 }
 
 export function stopAutoplay(st: AutoplayState): AutoplayState {
-  return { remaining: st.remaining, running: false, stopReason: 'Detenido por el jugador' };
+  return {
+    remaining: st.remaining,
+    running: false,
+    stopReason: 'Detenido por el jugador',
+    net: st.net ?? 0,
+  };
 }
 
 /** Categoría de celebración según el premio en múltiplos de la apuesta. */

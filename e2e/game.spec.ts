@@ -29,6 +29,9 @@ const COVERED_CONTROLS = [
   'btn-menu-close',
   'btn-auto-settings',
   'btn-auto-close',
+  'auto-loss',
+  'auto-single',
+  'btn-turbo',
 ];
 
 async function buy(page: Page, id: 'buy-fs' | 'buy-sfs'): Promise<void> {
@@ -510,6 +513,43 @@ test('escalones de apuesta 0,10 · 0,20 · 0,50 · 1 · 2 · 5…', async ({ pag
     await page.getByTestId('bet-up').click();
   }
   expect(seen).toEqual(['0,10', '0,20', '0,50', '1,00', '2,00', '5,00']);
+});
+
+test('turbo: se activa, se recuerda y el juego sigue girando', async ({ page }) => {
+  const errors = await open(page, 'seed=4&speed=0.3&balance=1000');
+  const turbo = page.getByTestId('btn-turbo');
+  await expect(turbo).toHaveAttribute('aria-pressed', 'false');
+  await turbo.click();
+  await expect(turbo).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('btn-spin').click();
+  await waitIdle(page);
+  await page.reload();
+  await expect(page.getByTestId('btn-turbo')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('btn-turbo').click();
+  await expect(page.getByTestId('btn-turbo')).toHaveAttribute('aria-pressed', 'false');
+  expect(errors).toEqual([]);
+});
+
+test('autoplay: límites de pérdida neta y de premio único', async ({ page }) => {
+  await open(page);
+  await autoSettings(page, async () => {
+    await page.getByTestId('auto-spins').selectOption('100');
+    await page.getByTestId('auto-bonus').uncheck();
+    await page.getByTestId('auto-loss').fill('3');
+  });
+  await page.getByTestId('btn-auto').click();
+  await expect(page.getByTestId('auto-status')).toContainText(
+    /Límite de pérdida alcanzado|Límite de premio/,
+    { timeout: 60_000 },
+  );
+  await autoSettings(page, async () => {
+    await page.getByTestId('auto-loss').fill('0');
+    await page.getByTestId('auto-single').fill('0.01');
+  });
+  await page.getByTestId('btn-auto').click();
+  await expect(page.getByTestId('auto-status')).toContainText('Límite de premio único alcanzado', {
+    timeout: 60_000,
+  });
 });
 
 test('responsive: sin desbordamiento horizontal', async ({ page }) => {

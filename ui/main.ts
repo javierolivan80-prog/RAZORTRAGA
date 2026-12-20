@@ -136,7 +136,10 @@ const NAMES = new Map(GAME_CONFIG.symbols.map((s) => [s.id, s.name]));
 // ------------------------------------------------------------------ estado UI
 let betIndex = GAME_CONFIG.bet.defaultLevel;
 let busy = false;
-let speedFactor = baseSpeed;
+/** Turbo (opcional, lo activa el jugador): animaciones al 45 % de su duración. */
+let turbo = localStorage.getItem('nebula-turbo') === '1';
+const roundSpeed = (): number => baseSpeed * (turbo ? 0.45 : 1);
+let speedFactor = roundSpeed();
 let displayedBalance = session.balance;
 let autoplay: AutoplayState | null = null;
 let roundCounter = 0;
@@ -175,7 +178,14 @@ function renderControls(): void {
   $<HTMLButtonElement>('buy-fs').disabled = lock;
   $<HTMLButtonElement>('buy-sfs').disabled = lock;
   $<HTMLButtonElement>('btn-reset').disabled = lock;
-  for (const id of ['auto-spins', 'auto-win', 'auto-bonus', 'auto-low']) {
+  for (const id of [
+    'auto-spins',
+    'auto-win',
+    'auto-bonus',
+    'auto-low',
+    'auto-loss',
+    'auto-single',
+  ]) {
     $<HTMLInputElement>(id).disabled = autoRunning;
   }
   $<HTMLButtonElement>('btn-spin').textContent = busy ? 'Acelerar' : 'Girar';
@@ -188,6 +198,9 @@ function renderControls(): void {
   $('auto-count').textContent = autoRunning && autoplay ? String(autoplay.remaining) : '';
   $<HTMLButtonElement>('btn-auto-settings').disabled = autoRunning;
   $<HTMLButtonElement>('btn-spin').classList.toggle('busy', busy);
+  const turboBtn = $<HTMLButtonElement>('btn-turbo');
+  turboBtn.setAttribute('aria-pressed', String(turbo));
+  turboBtn.classList.toggle('on', turbo);
   $<HTMLButtonElement>('btn-mute').textContent = audio.muted ? 'Sonido: no' : 'Sonido: sí';
   $<HTMLButtonElement>('btn-mute').setAttribute('aria-pressed', String(audio.muted));
 }
@@ -563,7 +576,7 @@ async function runRound(mode: RoundMode): Promise<boolean> {
     return false;
   }
   busy = true;
-  speedFactor = baseSpeed;
+  speedFactor = roundSpeed();
   const result = session.play(req);
   lastResult = result;
   roundCounter++;
@@ -574,7 +587,7 @@ async function runRound(mode: RoundMode): Promise<boolean> {
   } finally {
     displayedBalance = session.balance;
     busy = false;
-    speedFactor = baseSpeed;
+    speedFactor = roundSpeed();
     addHistory(result);
     autoQualityCheck();
     renderSessionStats();
@@ -607,6 +620,11 @@ function autoSettings(): AutoplaySettings {
       0,
       Math.round(Number($<HTMLInputElement>('auto-low').value || 0) * 1000),
     ),
+    lossLimit: Math.max(0, Math.round(Number($<HTMLInputElement>('auto-loss').value || 0) * 1000)),
+    singleWinLimit: Math.max(
+      0,
+      Math.round(Number($<HTMLInputElement>('auto-single').value || 0) * 1000),
+    ),
   };
 }
 
@@ -635,6 +653,7 @@ async function runAutoplay(): Promise<void> {
       bonus: lastResult.bonus !== null,
       balance: session.balance,
       nextStake: stakeFor(game, req),
+      stake: lastResult.stake,
     });
     await wait(150);
   }
@@ -801,6 +820,14 @@ function bind(): void {
   $('btn-mute').addEventListener('click', () => {
     audio.muted = !audio.muted;
     localStorage.setItem('nebula-muted', audio.muted ? '1' : '0');
+    renderControls();
+  });
+  $('btn-turbo').addEventListener('click', () => {
+    turbo = !turbo;
+    localStorage.setItem('nebula-turbo', turbo ? '1' : '0');
+    if (!busy) speedFactor = roundSpeed();
+    audio.play('click');
+    setMessage(turbo ? 'Turbo activado: animaciones más rápidas.' : 'Turbo desactivado.');
     renderControls();
   });
   const menu = $<HTMLDialogElement>('menu');

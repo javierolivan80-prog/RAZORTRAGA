@@ -162,6 +162,16 @@
         </div>
 
         <div class="bar-side bar-right">
+          <button
+            type="button"
+            id="btn-turbo"
+            class="mini-btn turbo-btn"
+            data-testid="btn-turbo"
+            aria-pressed="false"
+            title="Turbo: animaciones más rápidas"
+          >
+            <span aria-hidden="true">⚡</span><span class="visually-hidden">Turbo</span>
+          </button>
           <label class="toggle" title="Apuesta Boost: coste ×1,2, más dispersores">
             <input type="checkbox" id="boost" data-testid="boost" class="switch" />
             <span class="toggle-text"><strong>Boost</strong><small>×1,2</small></span>
@@ -220,8 +230,35 @@
             inputmode="decimal"
           />
         </label>
+        <label
+          >Parar si la pérdida neta de la serie llega a
+          <input
+            type="number"
+            id="auto-loss"
+            data-testid="auto-loss"
+            min="0"
+            step="1"
+            value="0"
+            inputmode="decimal"
+          />
+        </label>
+        <label
+          >Parar si un solo premio llega a
+          <input
+            type="number"
+            id="auto-single"
+            data-testid="auto-single"
+            min="0"
+            step="1"
+            value="0"
+            inputmode="decimal"
+          />
+        </label>
       </fieldset>
-      <p class="note">El botón ⟳ de la barra inicia y detiene el autoplay con estos ajustes.</p>
+      <p class="note">
+        Límites en créditos ficticios; 0 = sin límite. El botón ⟳ de la barra inicia y detiene el
+        autoplay con estos ajustes.
+      </p>
     </dialog>
 
     <dialog id="menu" data-testid="menu" class="side-dialog wide" aria-labelledby="menu-title">

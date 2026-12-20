@@ -1223,3 +1223,8 @@ dialog .autoplay {
     animation: none;
   }
 }
+
+.turbo-btn.on {
+  background: radial-gradient(circle at 35% 30%, #fff27a, #e0a800 60%, #6a4a00);
+  box-shadow: 0 0 18px rgba(255, 211, 42, 0.9);
+}
