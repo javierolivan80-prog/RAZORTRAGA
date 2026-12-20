@@ -216,8 +216,11 @@ test.describe('galería: secuencias dramáticas', () => {
   const seqButtons = [
     'g-seq-reveal',
     'g-seq-coinhops',
-    'g-seq-wheel',
-    'g-seq-wheel-big',
+    'g-seq-coins',
+    'g-seq-multi',
+    'g-seq-collect',
+    'g-seq-collect-multi',
+    'g-seq-respin',
     'g-seq-descend',
     'g-seq-extend',
     'g-seq-multiplier',
@@ -247,7 +250,7 @@ test.describe('galería: secuencias dramáticas', () => {
     expect(errors).toEqual([]);
   });
 
-  test('el revelado deja el símbolo correcto en las celdas y la ruleta emite ticks y parada', async ({
+  test('el revelado deja el símbolo correcto; monedas, Multi y Colector muestran sus valores', async ({
     page,
   }) => {
     test.setTimeout(120_000);
@@ -268,13 +271,22 @@ test.describe('galería: secuencias dramáticas', () => {
     const symbols = new Set(cells.map(([r, f]) => vis[r]?.[f]));
     expect(symbols.size).toBe(1);
     expect(['star', 'planet', 'rocket', 'comet']).toContain([...symbols][0]);
-    await page.getByTestId('g-seq-wheel').click();
-    await expect(page.getByTestId('gallery-status')).toContainText('seq-wheel: terminado', {
-      timeout: 40_000,
+    await page.getByTestId('g-seq-collect-multi').click();
+    await expect(page.getByTestId('gallery-status')).toContainText('seq-collect-multi: terminado', {
+      timeout: 60_000,
     });
     const ev = await page.evaluate(() => window.__gallery.events());
-    expect(ev.filter((e) => e === 'wheelTick').length).toBeGreaterThan(5);
-    expect(ev.filter((e) => e === 'wheelStop')).toHaveLength(1);
+    // 6 monedas: 6 valores, 6 impactos en el Colector, un Multi y un cierre.
+    expect(ev.filter((e) => e === 'coinValue')).toHaveLength(6);
+    expect(ev.filter((e) => e === 'multiApply')).toHaveLength(1);
+    expect(ev.filter((e) => e === 'collectHit')).toHaveLength(6);
+    expect(ev.filter((e) => e === 'collectDone')).toHaveLength(1);
+    // Las monedas quedan con su valor ×3 dentro de la celda y el Colector vuelve a su sitio.
+    const after = await page.evaluate(() => window.__gallery.visible());
+    expect(after[0]?.[0]).toBe('comet:300');
+    expect(after[0]?.[3]).toBe('comet:6000');
+    expect(after[2]?.[1]).toBe('multi:3');
+    expect(after[4]?.[2]).toBe('collector');
     expect(errors).toEqual([]);
   });
 });

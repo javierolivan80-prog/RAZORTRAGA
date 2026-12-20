@@ -81,14 +81,26 @@ view.bus.on('revealCell', () => {
 view.bus.on('coinHop', (e) => {
   audio.play('hop', e.index);
 });
-view.bus.on('wheelStart', () => {
-  audio.play('wheelWhoosh');
+view.bus.on('coinValue', (e) => {
+  audio.play('coin', e.cx / 100);
 });
-view.bus.on('wheelTick', () => {
-  audio.play('tick');
+view.bus.on('multiCharge', () => {
+  audio.play('charge');
 });
-view.bus.on('wheelStop', (e) => {
-  audio.play(e.big ? 'jackpot' : 'win');
+view.bus.on('multiApply', () => {
+  audio.play('multi');
+});
+view.bus.on('collectStart', () => {
+  audio.play('whoosh');
+});
+view.bus.on('collectHit', (e) => {
+  audio.play('collect', e.index);
+});
+view.bus.on('collectDone', () => {
+  audio.play('collectBoom');
+});
+view.bus.on('respin', () => {
+  audio.play('respin');
 });
 view.bus.on('stackAnticipate', () => {
   audio.play('rumble');
@@ -168,9 +180,14 @@ function renderControls(): void {
   }
   $<HTMLButtonElement>('btn-spin').textContent = busy ? 'Acelerar' : 'Girar';
   $<HTMLButtonElement>('btn-spin').disabled = autoRunning && !busy;
-  $<HTMLButtonElement>('btn-auto').textContent = autoRunning
-    ? 'Detener autoplay'
-    : 'Iniciar autoplay';
+  const autoBtn = $<HTMLButtonElement>('btn-auto');
+  $('btn-auto-text').textContent = autoRunning ? 'Detener autoplay' : 'Iniciar autoplay';
+  autoBtn.setAttribute('aria-pressed', String(autoRunning));
+  autoBtn.classList.toggle('on', autoRunning);
+  autoBtn.title = autoRunning ? 'Detener autoplay' : 'Iniciar autoplay';
+  $('auto-count').textContent = autoRunning && autoplay ? String(autoplay.remaining) : '';
+  $<HTMLButtonElement>('btn-auto-settings').disabled = autoRunning;
+  $<HTMLButtonElement>('btn-spin').classList.toggle('busy', busy);
   $<HTMLButtonElement>('btn-mute').textContent = audio.muted ? 'Sonido: no' : 'Sonido: sí';
   $<HTMLButtonElement>('btn-mute').setAttribute('aria-pressed', String(audio.muted));
 }
@@ -267,50 +284,21 @@ async function animateStage(
     setMessage(`Las nebulosas revelan: ${NAMES.get(stage.reveal) ?? stage.reveal}`);
   }
   $('grid-text').textContent = describeGrid(stage);
-  if (stage.instantWins.length) {
-    const labelOf = (
-      w: (typeof stage.instantWins)[number],
-    ): { reel: number; row: number; text: string } => ({
-      reel: w.reel,
-      row: w.row,
-      text: formatCredits((w.prizeCx * stage.multiplier * betMc) / 100),
-    });
-    if (animated()) {
-      await view.seq.coinHops(stage.instantWins.map((w) => [w.reel, w.row] as [number, number]));
-      const values = [
-        ...new Set([
-          ...GAME_CONFIG.baseInstantPrizes.map((p) => p.value),
-          ...stage.instantWins.map((w) => w.prizeCx),
-        ]),
-      ].sort((x, y) => x - y);
-      const shownLabels: { reel: number; row: number; text: string }[] = [];
-      for (const [i, w] of stage.instantWins.entries()) {
-        await view.seq.prizeWheel({
-          reel: w.reel,
-          row: w.row,
-          prizeCx: w.prizeCx,
-          values,
-          multiplier: stage.multiplier,
-          quick: i > 0,
-        });
-        shownLabels.push(labelOf(w));
-        view.setLabels([...shownLabels]);
-      }
-      await wait(300);
-    } else {
-      view.setLabels(stage.instantWins.map(labelOf));
-      audio.play('win');
-      await wait(500);
-    }
-  }
+  await presentCoins(stage, betMc);
   const winCells: [number, number][] = [
     ...stage.lineWins.flatMap((l) => l.positions.map(([r, f]) => [r, f] as [number, number])),
-    ...stage.instantWins.map((w) => [w.reel, w.row] as [number, number]),
+    ...(stage.collectedCx > 0
+      ? stage.instantWins.map((w) => [w.reel, w.row] as [number, number])
+      : []),
   ];
   if (winCells.length) {
     view.setWinCells(winCells);
     view.playWin(
-      winCells.map(([reel, row]) => ({ reel, row, id: stage.grid[reel]?.[row] ?? 'dust' })),
+      winCells.map(([reel, row]) => ({
+        reel,
+        row,
+        id: view.grid[reel]?.[row] || (stage.grid[reel]?.[row] ?? 'dust'),
+      })),
     );
   }
   const lines = stage.lineWins;
@@ -330,6 +318,77 @@ async function animateStage(
   }
 }
 
+/**
+ * Monedas, Multi y Colector de una fase. Todo lo decide el motor: aquí solo se enseña.
+ *  1. Las monedas saltan y muestran su valor (x apuesta) dentro de su celda.
+ *  2. Si se cobran: los Multi multiplican todas las monedas.
+ *  3. Juego base: el Colector las recoge (vuelan hacia él). Bonus: se cobran solas × multiplicador.
+ */
+async function presentCoins(stage: StageResult, betMc: number): Promise<void> {
+  if (!stage.instantWins.length && !stage.multis.length) return;
+  const coins = stage.instantWins.map((w) => ({ reel: w.reel, row: w.row, cx: w.prizeCx }));
+  const credits = (cx: number): string => formatCredits((cx * betMc) / 100);
+  const valueGrid = (factor: number): string[][] =>
+    stage.grid.map((col, r) =>
+      col.map((id, f) => {
+        const c = coins.find((k) => k.reel === r && k.row === f);
+        if (c) return `comet:${c.cx * factor}`;
+        const m = stage.multis.find((k) => k.reel === r && k.row === f);
+        return m ? `multi:${m.value}` : id;
+      }),
+    );
+  const collected = stage.collectedCx > 0;
+  const factor = stage.coinMultiplier;
+  if (animated()) {
+    if (coins.length) await view.seq.coinValues(coins);
+    view.setGrid(valueGrid(1));
+    if (!collected) {
+      if (coins.length) {
+        setMessage('Monedas sin Colector: no se cobran esta vez.');
+        await wait(500);
+      }
+      return;
+    }
+    if (factor > 1 && stage.multis.length) {
+      setMessage(`¡MULTI x${factor}! Todas las monedas se multiplican.`);
+      await view.seq.multiplyCoins(stage.multis, coins, factor);
+    }
+    const mult = coins.map((c) => ({ ...c, cx: c.cx * factor }));
+    view.setGrid(valueGrid(factor));
+    const col = stage.collectors[0];
+    if (col) {
+      setMessage('¡COLECTOR! Recoge todas las monedas.');
+      await view.seq.collectCoins(col, mult, (cx) => credits(cx));
+      view.setLabels([{ reel: col.reel, row: col.row, text: credits(stage.collectedCx) }]);
+      setMessage(`Colector: ${credits(stage.collectedCx)} créditos ficticios. ¡Respin gratis!`);
+      await wait(400);
+    } else {
+      // Bonus: autocobro con el multiplicador de la tirada.
+      view.setLabels(
+        mult.map((c) => ({ reel: c.reel, row: c.row, text: credits(c.cx * stage.multiplier) })),
+      );
+      audio.play('win');
+      await wait(500);
+    }
+  } else {
+    view.setGrid(valueGrid(collected ? factor : 1));
+    if (collected) {
+      const col = stage.collectors[0];
+      view.setLabels(
+        col
+          ? [{ reel: col.reel, row: col.row, text: credits(stage.collectedCx) }]
+          : coins.map((c) => ({
+              reel: c.reel,
+              row: c.row,
+              text: credits(c.cx * factor * stage.multiplier),
+            })),
+      );
+      audio.play('win');
+      await wait(300);
+    }
+  }
+}
+
 async function present(r: RoundResult): Promise<void> {
   const winSoFar = { cx: 0 };
   const betMc = r.request.bet;
@@ -338,6 +397,18 @@ async function present(r: RoundResult): Promise<void> {
   $('hud-bonus').textContent = '—';
   view.setWinMeter(null);
   if (r.base) await animateStage(r.base, winSoFar, betMc);
+  for (const [i, rs] of r.respins.entries()) {
+    $('hud-bonus').textContent = `Respin ${i + 1}`;
+    if (animated()) await view.seq.respinCard(i + 1);
+    else {
+      audio.play('respin');
+      await wait(250);
+    }
+    view.clearWin();
+    view.setLabels([]);
+    setMessage(`Respin ${i + 1} gratis del Colector`);
+    await animateStage(rs, winSoFar, betMc);
+  }
   if (r.bonus) {
     const b = r.bonus;
     const title = b.kind === 'FS' ? 'FREE SPINS' : 'SUPER FREE SPINS';
@@ -545,6 +616,7 @@ async function runAutoplay(): Promise<void> {
   renderControls();
   while (autoplay.running) {
     $('auto-status').textContent = `Autoplay: quedan ${autoplay.remaining} giros`;
+    renderControls();
     const req: RoundRequest = { bet: bet(), mode: 'spin', boost: boostOn() };
     if (!session.canAfford(req)) {
       autoplay = {
@@ -646,8 +718,10 @@ function buildPaytable(): void {
     <h3>Símbolos especiales</h3>
     <ul>
       <li>${symbolIcon('void')} <strong>Agujero negro (comodín)</strong>: sustituye a todos los símbolos de pago.</li>
-      <li>${symbolIcon('nebula')} <strong>Nebulosa (misterio)</strong>: tras parar, todas las nebulosas revelan el mismo símbolo (de pago, comodín o cometa). ${tag}</li>
-      <li>${symbolIcon('comet')} <strong>Cometa dorado</strong>: solo aparece al revelarse una nebulosa. Cada cometa da un premio instantáneo (${prizes} la apuesta); en los bonus se multiplica. ${tag}</li>
+      <li>${symbolIcon('nebula')} <strong>Nebulosa (misterio)</strong>: tras parar, todas las nebulosas revelan el mismo símbolo (de pago, comodín o moneda). ${tag}</li>
+      <li>${symbolIcon('comet:300')} <strong>Moneda estelar</strong>: muestra su valor dentro de la celda (${prizes} la apuesta). En el juego base solo se cobra si aparece un Colector. ${tag}</li>
+      <li>${symbolIcon('collector')} <strong>Colector orbital</strong> (rodillo 5): recoge el valor de todas las monedas visibles y concede un <strong>respin gratis</strong> (encadenable hasta ${GAME_CONFIG.collect.maxRespins}). ${tag}</li>
+      <li>${symbolIcon('multi:5')} <strong>Multi</strong> (x${GAME_CONFIG.collect.multiValues.map((m) => m.value).join(', x')}): multiplica el valor de todas las monedas visibles; si hay varios, se suman. ${tag}</li>
       <li>${symbolIcon('beacon')} <strong>Baliza</strong>: 3 en cualquier lugar activan Free Spins.</li>
       <li>${symbolIcon('beaconPrime')} <strong>Baliza prima</strong>: 2 balizas + 1 prima activan Super Free Spins.</li>
       <li>${symbolIcon('dust')} <strong>Polvo cósmico</strong>: bloqueador sin premio. ${tag}</li>
@@ -655,6 +729,7 @@ function buildPaytable(): void {
     <h3>Free Spins y Super Free Spins</h3>
     <ul>
       <li>Empiezan con los rodillos 2 y 4 cubiertos de nebulosas.</li>
+      <li>Durante el bonus las monedas se cobran solas en cada tirada: valor × Multi × multiplicador del bonus. ${tag}</li>
       <li>Tras cada tirada las nebulosas bajan una fila y el multiplicador sube +${GAME_CONFIG.bonus.FS.multiplierStep}. Free Spins empiezan en x${GAME_CONFIG.bonus.FS.startMultiplier}; Super Free Spins en x${GAME_CONFIG.bonus.SFS.startMultiplier}. ${tag}</li>
       <li>Cada baliza visible alarga ${GAME_CONFIG.bonus.FS.retriggerExtend} filas las nebulosas de su rodillo. El bonus termina cuando no quedan nebulosas. ${tag}</li>
       <li>Compra: Free Spins ${GAME_CONFIG.buyCost.FS}x la apuesta; Super Free Spins ${GAME_CONFIG.buyCost.SFS}x.</li>
@@ -728,6 +803,23 @@ function bind(): void {
     localStorage.setItem('nebula-muted', audio.muted ? '1' : '0');
     renderControls();
   });
+  const menu = $<HTMLDialogElement>('menu');
+  $('btn-menu').addEventListener('click', () => {
+    renderSessionStats();
+    audio.play('click');
+    menu.showModal();
+  });
+  $('btn-menu-close').addEventListener('click', () => {
+    menu.close();
+  });
+  const autoMenu = $<HTMLDialogElement>('auto-menu');
+  $('btn-auto-settings').addEventListener('click', () => {
+    audio.play('click');
+    autoMenu.showModal();
+  });
+  $('btn-auto-close').addEventListener('click', () => {
+    autoMenu.close();
+  });
   const dialog = $<HTMLDialogElement>('paytable');
   $('btn-paytable').addEventListener('click', () => {
     buildPaytable();
@@ -743,7 +835,7 @@ function bind(): void {
     if (e.code !== 'Space' || e.repeat) return;
     const t = e.target as HTMLElement | null;
     if (t && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'SUMMARY'].includes(t.tagName)) return;
-    if (dialog.open || buyMenu.open || autoplay?.running) return;
+    if (dialog.open || buyMenu.open || menu.open || autoMenu.open || autoplay?.running) return;
     e.preventDefault();
     void runRound('spin');
   });

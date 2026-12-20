@@ -11,10 +11,10 @@
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/ui/style.css" />
   </head>
-  <body>
+  <body class="cabinet">
     <p class="disclaimer" role="note" data-testid="disclaimer">
-      <strong>Créditos ficticios · Solo +18 · Sin dinero real ni premios reales.</strong>
-      Simulador de entretenimiento; los resultados no tienen valor económico.
+      <strong>Créditos ficticios · Solo +18 · Sin dinero real.</strong>
+      <span class="disclaimer-more">Simulador de entretenimiento sin premios reales.</span>
     </p>
     <header class="topbar">
       <h1>
@@ -28,32 +28,41 @@
           Nebula Rift
         </button>
       </h1>
+      <div class="hud" aria-label="Marcadores de la ronda">
+        <span class="pill pill-mult"
+          ><span class="pill-label">Multi</span
+          ><strong id="hud-mult" data-testid="hud-mult">—</strong></span
+        >
+        <span class="pill pill-bonus"
+          ><span class="pill-label">Fase</span
+          ><strong id="hud-bonus" data-testid="hud-bonus">—</strong></span
+        >
+      </div>
       <div class="topbar-actions">
-        <button type="button" id="btn-paytable" data-testid="btn-paytable" aria-haspopup="dialog">
-          Tabla de pagos
-        </button>
-        <button type="button" id="btn-mute" data-testid="btn-mute" aria-pressed="false">
+        <button
+          type="button"
+          id="btn-mute"
+          class="icon-btn"
+          data-testid="btn-mute"
+          aria-pressed="false"
+        >
           Sonido: sí
+        </button>
+        <button
+          type="button"
+          id="btn-menu"
+          class="icon-btn"
+          data-testid="btn-menu"
+          aria-haspopup="dialog"
+          aria-label="Menú: historial, estadísticas y ajustes"
+        >
+          ☰
         </button>
       </div>
     </header>
 
-    <main class="layout">
+    <main class="machine">
       <section class="stage" aria-label="Rejilla de juego">
-        <div class="hud" aria-label="Marcadores de la ronda">
-          <span class="pill pill-mult"
-            ><span class="pill-label">Multiplicador</span
-            ><strong id="hud-mult" data-testid="hud-mult">—</strong></span
-          >
-          <span class="pill pill-bonus"
-            ><span class="pill-label">Bonus</span
-            ><strong id="hud-bonus" data-testid="hud-bonus">—</strong></span
-          >
-          <span class="pill pill-win"
-            ><span class="pill-label">Premio</span
-            ><strong id="hud-win" data-testid="hud-win">0,00</strong></span
-          >
-        </div>
         <canvas
           id="reels"
           data-testid="reels"
@@ -61,100 +70,168 @@
           aria-label="Rejilla de 5 por 5 símbolos"
         ></canvas>
         <p id="reminder" class="reminder" data-testid="reminder" role="status" hidden></p>
-        <p id="message" class="message" data-testid="message" role="status" aria-live="polite">
-          Pulsa Girar o la barra espaciadora.
-        </p>
         <p id="grid-text" class="visually-hidden" data-testid="grid-text" aria-live="polite"></p>
       </section>
+      <p id="message" class="message" data-testid="message" role="status" aria-live="polite">
+        Pulsa Girar o la barra espaciadora.
+      </p>
 
-      <section class="controls" aria-label="Controles">
-        <div class="balance-card">
-          <span class="meter-label">Saldo · créditos ficticios</span>
-          <span class="balance-row"
-            ><strong id="balance" data-testid="balance" class="balance-num">0,00</strong
-            ><span class="unit">créditos</span></span
-          >
-        </div>
-        <div class="bet-box" role="group" aria-label="Apuesta">
-          <button
-            type="button"
-            id="bet-down"
-            class="round-btn"
-            data-testid="bet-down"
-            aria-label="Bajar apuesta"
-          >
-            −
-          </button>
-          <div class="bet-center">
-            <span class="meter-label">Apuesta</span>
-            <strong id="bet" data-testid="bet" aria-live="polite">1,00</strong>
+      <section class="bar" aria-label="Controles">
+        <div class="bar-side bar-left">
+          <div class="meter balance-card">
+            <span class="meter-label">Saldo</span>
+            <strong id="balance" data-testid="balance" class="balance-num">0,00</strong>
           </div>
+          <div class="meter win-card">
+            <span class="meter-label">Premio</span>
+            <strong id="hud-win" data-testid="hud-win" class="win-num">0,00</strong>
+          </div>
+        </div>
+
+        <div class="bar-center">
           <button
             type="button"
-            id="bet-up"
-            class="round-btn"
-            data-testid="bet-up"
-            aria-label="Subir apuesta"
+            id="btn-buy-menu"
+            class="side-btn star-btn"
+            data-testid="btn-buy-menu"
+            aria-haspopup="dialog"
+            aria-label="Comprar bonus"
+            title="Comprar bonus"
           >
-            +
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"
+              />
+            </svg>
+          </button>
+          <div class="bet-box" role="group" aria-label="Apuesta">
+            <button
+              type="button"
+              id="bet-down"
+              class="round-btn"
+              data-testid="bet-down"
+              aria-label="Bajar apuesta"
+            >
+              −
+            </button>
+            <div class="spin-wrap">
+              <button type="button" id="btn-spin" class="spin" data-testid="btn-spin">Girar</button>
+              <div class="bet-center">
+                <span class="meter-label">Apuesta</span>
+                <strong id="bet" data-testid="bet" aria-live="polite">1,00</strong>
+              </div>
+            </div>
+            <button
+              type="button"
+              id="bet-up"
+              class="round-btn"
+              data-testid="bet-up"
+              aria-label="Subir apuesta"
+            >
+              +
+            </button>
+          </div>
+          <div class="auto-group">
+            <button
+              type="button"
+              id="btn-auto"
+              class="side-btn auto-btn"
+              data-testid="btn-auto"
+              aria-pressed="false"
+            >
+              <span class="auto-icon" aria-hidden="true">⟳</span
+              ><span id="btn-auto-text" class="visually-hidden">Iniciar autoplay</span>
+            </button>
+            <span
+              id="auto-count"
+              class="auto-count"
+              data-testid="auto-count"
+              aria-hidden="true"
+            ></span>
+            <button
+              type="button"
+              id="btn-auto-settings"
+              class="mini-btn"
+              data-testid="btn-auto-settings"
+              aria-haspopup="dialog"
+              aria-label="Ajustes de autoplay"
+            >
+              ⚙
+            </button>
+          </div>
+        </div>
+
+        <div class="bar-side bar-right">
+          <label class="toggle" title="Apuesta Boost: coste ×1,2, más dispersores">
+            <input type="checkbox" id="boost" data-testid="boost" class="switch" />
+            <span class="toggle-text"><strong>Boost</strong><small>×1,2</small></span>
+          </label>
+          <button
+            type="button"
+            id="btn-paytable"
+            class="side-btn info-btn"
+            data-testid="btn-paytable"
+            aria-haspopup="dialog"
+            aria-label="Información y tabla de pagos"
+            title="Información y tabla de pagos"
+          >
+            i
           </button>
         </div>
-        <div class="spin-wrap">
-          <button type="button" id="btn-spin" class="spin" data-testid="btn-spin">Girar</button>
-        </div>
-        <label class="toggle">
-          <input type="checkbox" id="boost" data-testid="boost" class="switch" />
-          <span class="toggle-text"
-            ><strong>Apuesta Boost</strong>
-            <small>Coste ×1,2 · más dispersores <span class="tag">PARCIAL</span></small></span
-          >
-        </label>
-        <button
-          type="button"
-          id="btn-buy-menu"
-          class="buy-cta"
-          data-testid="btn-buy-menu"
-          aria-haspopup="dialog"
-        >
-          <span class="buy-cta-title">Comprar bonus</span>
-          <span class="buy-cta-sub">Free Spins · Super Free Spins</span>
+        <p id="auto-status" class="auto-status" data-testid="auto-status" aria-live="polite"></p>
+      </section>
+    </main>
+
+    <dialog id="auto-menu" data-testid="auto-menu" class="side-dialog" aria-labelledby="auto-title">
+      <div class="dialog-head">
+        <h2 id="auto-title">Autoplay</h2>
+        <button type="button" id="btn-auto-close" data-testid="btn-auto-close" autofocus>
+          Cerrar
         </button>
+      </div>
+      <fieldset class="autoplay">
+        <legend class="visually-hidden">Ajustes de autoplay</legend>
+        <label
+          >Giros
+          <select id="auto-spins" data-testid="auto-spins">
+            <option value="5">5</option>
+            <option value="10" selected>10</option>
+            <option value="25">25</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+          </select>
+        </label>
+        <label class="check"
+          ><input type="checkbox" id="auto-win" data-testid="auto-win" /> Parar al ganar</label
+        >
+        <label class="check"
+          ><input type="checkbox" id="auto-bonus" data-testid="auto-bonus" checked /> Parar en
+          bonus</label
+        >
+        <label
+          >Parar si el saldo baja de
+          <input
+            type="number"
+            id="auto-low"
+            data-testid="auto-low"
+            min="0"
+            step="1"
+            value="0"
+            inputmode="decimal"
+          />
+        </label>
+      </fieldset>
+      <p class="note">El botón ⟳ de la barra inicia y detiene el autoplay con estos ajustes.</p>
+    </dialog>
 
-        <fieldset class="autoplay">
-          <legend>Autoplay</legend>
-          <label
-            >Giros
-            <select id="auto-spins" data-testid="auto-spins">
-              <option value="5">5</option>
-              <option value="10" selected>10</option>
-              <option value="25">25</option>
-              <option value="50">50</option>
-              <option value="100">100</option>
-            </select>
-          </label>
-          <label class="check"
-            ><input type="checkbox" id="auto-win" data-testid="auto-win" /> Parar al ganar</label
-          >
-          <label class="check"
-            ><input type="checkbox" id="auto-bonus" data-testid="auto-bonus" checked /> Parar en
-            bonus</label
-          >
-          <label
-            >Parar si el saldo baja de
-            <input
-              type="number"
-              id="auto-low"
-              data-testid="auto-low"
-              min="0"
-              step="1"
-              value="0"
-              inputmode="decimal"
-            />
-          </label>
-          <button type="button" id="btn-auto" data-testid="btn-auto">Iniciar autoplay</button>
-          <p id="auto-status" data-testid="auto-status" aria-live="polite"></p>
-        </fieldset>
-
+    <dialog id="menu" data-testid="menu" class="side-dialog wide" aria-labelledby="menu-title">
+      <div class="dialog-head">
+        <h2 id="menu-title">Menú</h2>
+        <button type="button" id="btn-menu-close" data-testid="btn-menu-close" autofocus>
+          Cerrar
+        </button>
+      </div>
+      <div class="menu-row">
         <label class="quality"
           >Calidad gráfica
           <select id="quality" data-testid="quality">
@@ -163,12 +240,10 @@
             <option value="low">Baja (equipos lentos)</option>
           </select>
         </label>
-
         <button type="button" id="btn-reset" data-testid="btn-reset">
           Reiniciar créditos ficticios
         </button>
-      </section>
-
+      </div>
       <section class="panels">
         <details open>
           <summary>Historial de giros</summary>
@@ -227,7 +302,8 @@
           </div>
         </details>
       </section>
-    </main>
+      <p class="note">Créditos ficticios. Solo +18. Sin dinero real ni premios reales.</p>
+    </dialog>
 
     <dialog id="buy-menu" data-testid="buy-menu" class="buy-menu" aria-labelledby="buy-title">
       <div class="dialog-head">
@@ -246,7 +322,8 @@
           <p class="buy-mult">x2</p>
           <ul>
             <li>Multiplicador inicial x2, +2 en cada tirada</li>
-            <li>Dos pilas de nebulosas que bajan una fila por tirada</li>
+            <li>Dos pilas de misterio que bajan una fila por tirada</li>
+            <li>Las monedas se cobran solas × multiplicador; los Multi las multiplican</li>
             <li>Las balizas alargan las pilas</li>
           </ul>
           <p class="buy-cost">
@@ -261,7 +338,7 @@
           <p class="buy-mult">x10</p>
           <ul>
             <li>Multiplicador inicial x10, +2 en cada tirada</li>
-            <li>Rodillos propios del modo Super</li>
+            <li>Más monedas en los misterios</li>
             <li>El bonus más potente del juego</li>
           </ul>
           <p class="buy-cost">

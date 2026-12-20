@@ -16,7 +16,12 @@ export type Sfx =
   | 'land'
   | 'rumble'
   | 'multi'
-  | 'wheelWhoosh';
+  | 'whoosh'
+  | 'coin'
+  | 'collect'
+  | 'collectBoom'
+  | 'charge'
+  | 'respin';
 
 export class SynthAudio {
   private ctx: AudioContext | null = null;
@@ -158,9 +163,44 @@ export class SynthAudio {
         });
         this.noise(0.1, 0.5, 5000, 0.07);
         break;
-      case 'wheelWhoosh':
+      case 'whoosh':
         this.tone(200, 0, 0.5, 'sawtooth', 0.08, 900);
         this.noise(0, 0.5, 1500, 0.12);
+        break;
+      case 'coin': {
+        // Valor de moneda: campanilla; n = valor en x (más alto ⇒ más brillante y largo).
+        const big = n >= 10;
+        const f = 880 * Math.pow(1.06, Math.min(n, 40));
+        this.tone(f, 0, big ? 0.6 : 0.3, 'triangle', 0.28);
+        this.tone(f * 1.5, 0.05, big ? 0.6 : 0.25, 'sine', 0.14);
+        if (big)
+          [1, 1.25, 1.5, 2].forEach((m, i) => {
+            this.tone(f * m, 0.1 + i * 0.05, 0.4, 'sine', 0.1);
+          });
+        break;
+      }
+      case 'collect': {
+        // Impacto en el Colector: cada moneda un semitono más arriba.
+        const f = 330 * Math.pow(1.0595, Math.min(n, 24));
+        this.tone(f, 0, 0.18, 'square', 0.12, f * 2);
+        this.tone(f * 2, 0.02, 0.2, 'triangle', 0.16);
+        break;
+      }
+      case 'collectBoom':
+        this.tone(70, 0, 0.6, 'sine', 0.7, 35);
+        this.noise(0, 0.5, 600, 0.3);
+        [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => {
+          this.tone(f, 0.05 + i * 0.05, 0.5, 'triangle', 0.18);
+        });
+        break;
+      case 'charge':
+        this.tone(160, 0, 0.6, 'sawtooth', 0.1, 1200);
+        this.noise(0, 0.6, 3000, 0.08);
+        break;
+      case 'respin':
+        this.tone(300, 0, 0.35, 'sawtooth', 0.12, 1200);
+        this.tone(600, 0.1, 0.35, 'triangle', 0.2, 1800);
+        this.noise(0, 0.3, 2500, 0.1);
         break;
       case 'error':
         this.tone(200, 0, 0.18, 'square', 0.2);

@@ -49,9 +49,13 @@ const events: string[] = [];
 for (const t of [
   'revealCell',
   'coinHop',
-  'wheelStart',
-  'wheelTick',
-  'wheelStop',
+  'coinValue',
+  'multiCharge',
+  'multiApply',
+  'collectStart',
+  'collectHit',
+  'collectDone',
+  'respin',
   'stackAnticipate',
   'stackLand',
   'stackExtend',
@@ -99,6 +103,9 @@ const SHOWCASE = [
   'beacon',
   'beaconPrime',
   'comet',
+  'comet:500',
+  'collector',
+  'multi:5',
   'nebula',
   'dust',
 ];
@@ -123,20 +130,53 @@ async function symbolWin(name: string, ids: readonly string[], exit = false): Pr
   setStatus(`${name}: terminado (${cells.length} símbolos)`);
 }
 let multiplier = 2;
-const WHEEL_VALUES = [100, 200, 300, 500, 1000, 2000, 5000, 10000, 25000];
+const DEMO_COINS = [
+  { reel: 0, row: 0, cx: 100 },
+  { reel: 1, row: 2, cx: 200 },
+  { reel: 2, row: 4, cx: 300 },
+  { reel: 3, row: 1, cx: 500 },
+  { reel: 1, row: 4, cx: 1000 },
+  { reel: 0, row: 3, cx: 2000 },
+];
+const DEMO_COLLECTOR = { reel: 4, row: 2 };
+const DEMO_MULTI = { reel: 2, row: 1, value: 3 };
+const fmtX = (cx: number): string => `x${cx / 100}`;
 
-async function wheel(big: boolean): Promise<void> {
-  const prizeCx = big ? 10000 : (WHEEL_VALUES[Math.floor(Math.random() * 6)] ?? 100);
-  await view.seq.prizeWheel({
-    reel: 2,
-    row: 2,
-    prizeCx,
-    values: WHEEL_VALUES,
-    multiplier: big ? 4 : 1,
-  });
-  runs++;
-  setStatus('seq-wheel: terminado');
+/** Prepara una rejilla de demostración con monedas (y opcionalmente Multi y Colector). */
+function coinBoard(withMulti: boolean, withCollector: boolean): void {
+  view.clearWin();
+  view.setLabels([]);
+  view.setGrid(Array.from({ length: 5 }, () => Array.from({ length: 5 }, () => 'dust')));
+  for (const c of DEMO_COINS) {
+    const col = view.grid[c.reel];
+    if (col) col[c.row] = 'comet';
+  }
+  if (withMulti) {
+    const col = view.grid[DEMO_MULTI.reel];
+    if (col) col[DEMO_MULTI.row] = `multi:${DEMO_MULTI.value}`;
+  }
+  if (withCollector) {
+    const col = view.grid[DEMO_COLLECTOR.reel];
+    if (col) col[DEMO_COLLECTOR.row] = 'collector';
+  }
+  view.setGrid(view.grid);
 }
+
+async function coinFeature(name: string, multi: boolean, collect: boolean): Promise<void> {
+  coinBoard(multi, collect);
+  await view.seq.coinValues(DEMO_COINS);
+  const factor = multi ? DEMO_MULTI.value : 1;
+  if (multi) await view.seq.multiplyCoins([DEMO_MULTI], DEMO_COINS, factor);
+  const coins = DEMO_COINS.map((c) => ({ ...c, cx: c.cx * factor }));
+  if (collect) {
+    await view.seq.collectCoins(DEMO_COLLECTOR, coins, fmtX);
+    const total = coins.reduce((a, c) => a + c.cx, 0);
+    view.setLabels([{ ...DEMO_COLLECTOR, text: fmtX(total) }]);
+  }
+  runs++;
+  setStatus(`${name}: terminado`);
+}
+
 const entries: Entry[] = [
   {
     id: 'reel-spin',
@@ -338,16 +378,38 @@ const entries: Entry[] = [
     },
   },
   {
-    id: 'seq-wheel',
-    label: 'Ruleta de premio (aleatoria)',
+    id: 'seq-coins',
+    label: 'Monedas con valor (x1, x2, x3…)',
     group: 'group-seq',
-    run: async () => wheel(false),
+    run: async () => coinFeature('seq-coins', false, false),
   },
   {
-    id: 'seq-wheel-big',
-    label: 'Ruleta de premio grande (x100 · mult ×4)',
+    id: 'seq-multi',
+    label: 'Multi x3 sobre las monedas',
     group: 'group-seq',
-    run: async () => wheel(true),
+    run: async () => coinFeature('seq-multi', true, false),
+  },
+  {
+    id: 'seq-collect',
+    label: 'Colector recoge las monedas',
+    group: 'group-seq',
+    run: async () => coinFeature('seq-collect', false, true),
+  },
+  {
+    id: 'seq-collect-multi',
+    label: 'Multi + Colector (completo)',
+    group: 'group-seq',
+    run: async () => coinFeature('seq-collect-multi', true, true),
+  },
+  {
+    id: 'seq-respin',
+    label: 'Cartel de respin',
+    group: 'group-seq',
+    run: async () => {
+      await view.seq.respinCard(1);
+      runs++;
+      setStatus('seq-respin: terminado');
+    },
   },
   {
     id: 'seq-descend',
@@ -362,6 +424,8 @@ const entries: Entry[] = [
         { reel: 1, top: 1, bottom: 5 },
         { reel: 3, top: 1, bottom: 5 },
       ];
+      view.setLabels([]);
+      view.setGrid(showcaseGrid());
       view.setStacks(before);
       await view.seq.descendStacks(before, after, {
         symbol: 'star',

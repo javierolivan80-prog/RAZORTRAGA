@@ -35,7 +35,7 @@ const BASE_COMMON: Counts = {
 
 const BASE_STACKS = [3, 4, 3, 4, 3, 4];
 
-/** Monedas / Colector / Multi por rodillo del juego base. ASUMIDO (A18). */
+/** Monedas / Colector / Multi por rodillo del juego base. ASUMIDO (A21). */
 export const BASE_COINS = 5;
 export const BASE_COLLECTORS = 5;
 export const BASE_MULTIS = 1;

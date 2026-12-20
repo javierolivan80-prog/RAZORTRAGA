@@ -16,9 +16,13 @@ export type PresentationEvent =
   | { type: 'symbolsExit'; count: number }
   | { type: 'revealCell'; index: number; total: number }
   | { type: 'coinHop'; index: number; total: number }
-  | { type: 'wheelStart'; values: number }
-  | { type: 'wheelTick' }
-  | { type: 'wheelStop'; prizeCx: number; big: boolean }
+  | { type: 'coinValue'; index: number; total: number; cx: number }
+  | { type: 'multiCharge'; factor: number }
+  | { type: 'multiApply'; factor: number }
+  | { type: 'collectStart'; coins: number }
+  | { type: 'collectHit'; index: number; total: number }
+  | { type: 'collectDone'; cx: number }
+  | { type: 'respin'; index: number }
   | { type: 'stackAnticipate' }
   | { type: 'stackLand'; reels: number }
   | { type: 'stackExtend'; rows: number }

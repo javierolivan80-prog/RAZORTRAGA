@@ -25,6 +25,10 @@ const COVERED_CONTROLS = [
   'sim-spins',
   'sim-seed',
   'btn-sim',
+  'btn-menu',
+  'btn-menu-close',
+  'btn-auto-settings',
+  'btn-auto-close',
 ];
 
 async function buy(page: Page, id: 'buy-fs' | 'buy-sfs'): Promise<void> {
@@ -44,6 +48,25 @@ async function open(page: Page, query = 'seed=42&speed=0&balance=1000'): Promise
   await page.goto(`/?${query}`);
   await expect(page.getByTestId('btn-spin')).toHaveText('Girar');
   return errors;
+}
+
+async function openMenu(page: Page): Promise<void> {
+  await page.getByTestId('btn-menu').click();
+  await expect(page.getByTestId('menu')).toBeVisible();
+}
+
+async function closeMenu(page: Page): Promise<void> {
+  await page.getByTestId('btn-menu-close').click();
+  await expect(page.getByTestId('menu')).toBeHidden();
+}
+
+/** Abre los ajustes de autoplay, aplica `fn` y los cierra. */
+async function autoSettings(page: Page, fn: () => Promise<void>): Promise<void> {
+  await page.getByTestId('btn-auto-settings').click();
+  await expect(page.getByTestId('auto-menu')).toBeVisible();
+  await fn();
+  await page.getByTestId('btn-auto-close').click();
+  await expect(page.getByTestId('auto-menu')).toBeHidden();
 }
 
 async function waitIdle(page: Page): Promise<void> {
@@ -108,8 +131,10 @@ test('saldo inicial de 10 créditos ficticios y recarga escondida en el título'
   const before = await balance(page);
   await page.keyboard.press('Enter');
   expect(await balance(page)).toBeCloseTo(before + 10, 2);
-  // El reinicio vuelve a 10
+  // El reinicio (menú) vuelve a 10
+  await openMenu(page);
   await page.getByTestId('btn-reset').click();
+  await closeMenu(page);
   await expect(page.getByTestId('balance')).toHaveText('10,00');
   expect(errors).toEqual([]);
 });
@@ -189,16 +214,20 @@ test('cambio de apuesta con límites', async ({ page }) => {
 
 test('autoplay: N giros, parar al ganar, límite de saldo y detener', async ({ page }) => {
   await open(page);
-  await page.getByTestId('auto-spins').selectOption('5');
-  await page.getByTestId('auto-bonus').uncheck();
+  await autoSettings(page, async () => {
+    await page.getByTestId('auto-spins').selectOption('5');
+    await page.getByTestId('auto-bonus').uncheck();
+  });
   await page.getByTestId('btn-auto').click();
   await expect(page.getByTestId('auto-status')).toContainText('detenido', { timeout: 30_000 });
   await expect(page.locator('#history-body tr')).toHaveCount(5);
   await expect(page.getByTestId('auto-status')).toContainText('Giros completados');
 
   // Parar al ganar
-  await page.getByTestId('auto-spins').selectOption('100');
-  await page.getByTestId('auto-win').check();
+  await autoSettings(page, async () => {
+    await page.getByTestId('auto-spins').selectOption('100');
+    await page.getByTestId('auto-win').check();
+  });
   await page.getByTestId('btn-auto').click();
   await expect(page.getByTestId('auto-status')).toContainText('Premio conseguido', {
     timeout: 30_000,
@@ -212,23 +241,31 @@ test('autoplay: N giros, parar al ganar, límite de saldo y detener', async ({ p
   expect(credits(firstWin ?? '0')).toBeGreaterThan(0);
 
   // Parar si el saldo baja de un límite (por encima del saldo actual → para tras 1 giro)
-  await page.getByTestId('auto-win').uncheck();
-  await page.getByTestId('auto-low').fill('5000');
+  await autoSettings(page, async () => {
+    await page.getByTestId('auto-win').uncheck();
+    await page.getByTestId('auto-low').fill('5000');
+  });
   const rows = await page.locator('#history-body tr').count();
   await page.getByTestId('btn-auto').click();
   await expect(page.getByTestId('auto-status')).toContainText('Saldo por debajo del límite', {
     timeout: 30_000,
   });
   await expect(page.locator('#history-body tr')).toHaveCount(rows + 1);
-  await page.getByTestId('auto-low').fill('0');
+  await autoSettings(page, async () => {
+    await page.getByTestId('auto-low').fill('0');
+  });
 });
 
 test('autoplay: el botón detiene la serie', async ({ page }) => {
   await open(page, 'seed=7&speed=0.3&balance=1000');
-  await page.getByTestId('auto-spins').selectOption('100');
-  await page.getByTestId('auto-bonus').uncheck();
+  await autoSettings(page, async () => {
+    await page.getByTestId('auto-spins').selectOption('100');
+    await page.getByTestId('auto-bonus').uncheck();
+  });
   await page.getByTestId('btn-auto').click();
-  await expect(page.getByTestId('btn-auto')).toHaveText('Detener autoplay');
+  await expect(page.getByTestId('btn-auto')).toContainText('Detener autoplay');
+  await expect(page.getByTestId('btn-auto')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('btn-auto-settings')).toBeDisabled();
   await expect(page.getByTestId('bet-up')).toBeDisabled();
   await page.waitForTimeout(800);
   await page.getByTestId('btn-auto').click();
@@ -299,7 +336,9 @@ test('saldo insuficiente: no cobra ni gira y lo explica', async ({ page }) => {
   await waitIdle(page);
   await expect(page.locator('#history-body tr')).toHaveCount(1);
   // El reinicio vuelve al saldo inicial de la sesión
+  await openMenu(page);
   await page.getByTestId('btn-reset').click();
+  await closeMenu(page);
   await expect(page.getByTestId('balance')).toHaveText('0,50');
   expect(errors).toEqual([]);
 });
@@ -309,7 +348,9 @@ test('reinicio de créditos ficticios', async ({ page }) => {
   await buy(page, 'buy-fs');
   await waitIdle(page);
   await expect(page.getByTestId('balance')).not.toHaveText('1.000,00');
+  await openMenu(page);
   await page.getByTestId('btn-reset').click();
+  await closeMenu(page);
   await expect(page.getByTestId('balance')).toHaveText('1.000,00');
   await expect(page.locator('#history-body tr')).toHaveCount(0);
   await expect(page.getByTestId('session-stats')).toContainText('Rondas0');
@@ -338,6 +379,7 @@ test('teclado: barra espaciadora gira; Tab llega a los controles', async ({ page
 
 test('estadísticas de simulación en el navegador', async ({ page }) => {
   await open(page);
+  await openMenu(page);
   await page.locator('summary', { hasText: 'Estadísticas de simulación' }).click();
   await page.getByTestId('sim-spins').selectOption('10000');
   await page.getByTestId('sim-seed').fill('5');
@@ -351,6 +393,7 @@ test('panel de depuración muestra valores ASUMIDOS y el último resultado', asy
   await open(page);
   await page.getByTestId('btn-spin').click();
   await waitIdle(page);
+  await openMenu(page);
   await page.locator('summary', { hasText: 'Depuración' }).click();
   await expect(page.getByTestId('debug')).toContainText('ASUMIDO');
   await expect(page.getByTestId('dbg-last')).toContainText('"totalWinCx"');
@@ -364,7 +407,7 @@ test('movimiento reducido: el juego funciona sin animación de giro', async ({ p
   await expect(page.locator('#history-body tr')).toHaveCount(1);
 });
 
-test('Free Spins con todas las secuencias animadas (revelado, monedas, ruletas, caída de pilas) sin errores', async ({
+test('Free Spins con todas las secuencias animadas (revelado, monedas con valor, Multi, caída de pilas) sin errores', async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -405,18 +448,68 @@ test('calidad gráfica: se puede cambiar, se recuerda y el juego sigue girando',
   page,
 }) => {
   const errors = await open(page, 'seed=3&speed=0.2&balance=1000');
+  await openMenu(page);
   await expect(page.getByTestId('quality')).toHaveValue('auto');
   await page.getByTestId('quality').selectOption('low');
+  await closeMenu(page);
   await page.getByTestId('btn-spin').click();
   await waitIdle(page);
   await page.reload();
   await expect(page.getByTestId('btn-spin')).toHaveText('Girar');
+  await openMenu(page);
   await expect(page.getByTestId('quality')).toHaveValue('low');
   await page.getByTestId('quality').selectOption('high');
+  await closeMenu(page);
   await page.getByTestId('btn-spin').click();
   await waitIdle(page);
   await expect(page.locator('#history-body tr')).toHaveCount(1);
   expect(errors).toEqual([]);
+});
+
+test('pantalla completa: la máquina cabe entera sin scroll, con girar, estrella, autoplay e info', async ({
+  page,
+}) => {
+  await open(page);
+  const scroll = await page.evaluate(() => [
+    document.documentElement.scrollHeight - window.innerHeight,
+    document.documentElement.scrollWidth - window.innerWidth,
+  ]);
+  expect(scroll[0]).toBeLessThanOrEqual(1);
+  expect(scroll[1]).toBeLessThanOrEqual(0);
+  for (const id of [
+    'reels',
+    'btn-spin',
+    'btn-buy-menu',
+    'btn-auto',
+    'btn-paytable',
+    'balance',
+    'bet',
+    'disclaimer',
+  ]) {
+    await expect(page.getByTestId(id)).toBeInViewport();
+  }
+  // La rejilla ocupa buena parte de la pantalla.
+  const box = await page.getByTestId('reels').boundingBox();
+  const vp = page.viewportSize();
+  expect((box?.width ?? 0) / Math.min(vp?.width ?? 1, vp?.height ?? 1)).toBeGreaterThan(0.55);
+  // La «i» abre la información de pagos con Colector y Multi.
+  await page.getByTestId('btn-paytable').click();
+  await expect(page.getByTestId('paytable')).toContainText('Colector');
+  await expect(page.getByTestId('paytable')).toContainText('Multi');
+  await page.getByTestId('btn-paytable-close').click();
+});
+
+test('escalones de apuesta 0,10 · 0,20 · 0,50 · 1 · 2 · 5…', async ({ page }) => {
+  await open(page);
+  for (let i = 0; i < 3; i++) await page.getByTestId('bet-down').click();
+  await expect(page.getByTestId('bet')).toHaveText('0,10');
+  await expect(page.getByTestId('bet-down')).toBeDisabled();
+  const seen: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    seen.push((await page.getByTestId('bet').textContent()) ?? '');
+    await page.getByTestId('bet-up').click();
+  }
+  expect(seen).toEqual(['0,10', '0,20', '0,50', '1,00', '2,00', '5,00']);
 });
 
 test('responsive: sin desbordamiento horizontal', async ({ page }) => {

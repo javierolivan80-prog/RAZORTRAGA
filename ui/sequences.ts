@@ -2,8 +2,10 @@
  * Secuencias de presentación dramáticas (solo visuales; el motor ya decidió todo):
  *  - revealMystery : las nebulosas se voltean una a una y revelan el símbolo.
  *  - coinHops      : las monedas (cometas) saltan una tras otra, cada salto con su sonido creciente.
- *  - prizeWheel    : una ruleta por moneda; gira, tensión, y se detiene en el múltiplo de la apuesta que
- *                    ya fijó el motor (x1, x2, x3, x5, x10…).
+ *  - coinValues    : las monedas saltan, se voltean y muestran su valor (x1, x2… × apuesta) en su celda.
+ *  - multiplyCoins : los Multi lanzan rayos y multiplican el valor de todas las monedas.
+ *  - collectCoins  : las monedas vuelan al Colector; su contador sube moneda a moneda.
+ *  - respinCard    : cartel de respin concedido por el Colector.
  *  - descendStacks : las pilas de nebulosas de los Free Spins bajan con anticipación, caída, impacto y
  *                    asentamiento; sube el multiplicador con golpe de luz.
  * Todo corre en el Animator (delta time) y emite eventos para que el audio se sincronice.
@@ -18,33 +20,20 @@ import {
   elasticOut,
   quadIn,
   quadOut,
-  quintOut,
 } from './anim/easing.ts';
 import { CELL, ROWS, WORLD } from './anim/layout.ts';
 import type { ReelView } from './reels.ts';
-
-const PALETTE = [
-  0x2e86de, 0x1abc9c, 0x2ed573, 0xa3cb38, 0xffd32a, 0xff9f43, 0xff5e57, 0xe056fd, 0xfff3a0,
-];
-const TWO_PI = Math.PI * 2;
-const mod = (a: number, n: number): number => ((a % n) + n) % n;
 
 const center = (reel: number, row: number): { x: number; y: number } => ({
   x: reel * CELL + CELL / 2,
   y: row * CELL + CELL / 2,
 });
 
-export interface WheelOptions {
+/** Moneda en la rejilla con su valor (cx) ya decidido por el motor. */
+export interface CoinCell {
   reel: number;
   row: number;
-  /** Premio en cx (sin multiplicador) que fijó el motor. */
-  prizeCx: number;
-  /** Valores posibles de la ruleta (cx), de menor a mayor. */
-  values: readonly number[];
-  /** Multiplicador del bonus aplicado a este premio (1 en la base). */
-  multiplier: number;
-  /** Versión corta (monedas siguientes de la misma tirada). */
-  quick?: boolean;
+  cx: number;
 }
 
 export interface DescendOptions {
@@ -56,6 +45,11 @@ export interface DescendOptions {
 
 export class Sequences {
   constructor(private readonly v: ReelView) {}
+
+  private setCell(reel: number, row: number, id: string): void {
+    const col = this.v.grid[reel];
+    if (col) col[row] = id;
+  }
 
   // ------------------------------------------------------------------ revelado
   async revealMystery(
@@ -203,234 +197,330 @@ export class Sequences {
     await v.anim.wait(0.3).done;
   }
 
-  // ------------------------------------------------------------------ ruleta de premio
-  async prizeWheel(o: WheelOptions): Promise<void> {
+  // ------------------------------------------------------------------ valores de moneda
+  /**
+   * Las monedas saltan una tras otra; en el punto más alto se voltean y enseñan su valor (x1, x2… × apuesta)
+   * dentro de la misma celda. Valores grandes (≥ x10) caen con más golpe.
+   */
+  async coinValues(coins: readonly CoinCell[], gap = 0.16): Promise<void> {
     const v = this.v;
-    const n = o.values.length;
-    const idx = o.values.indexOf(o.prizeCx);
-    if (n < 2 || idx < 0) return;
-    const R = 235;
-    const seg = TWO_PI / n;
-    const c = center(o.reel, o.row);
-    const cx = Math.min(WORLD - R - 24, Math.max(R + 24, c.x));
-    const cy = Math.min(WORLD - R - 24, Math.max(R + 24, c.y));
-    const big = o.prizeCx >= 5000;
-
-    const dim = new Graphics().rect(0, 0, WORLD, WORLD).fill({ color: 0x02030c, alpha: 0.66 });
-    dim.alpha = 0;
-    const wheel = new Container();
-    wheel.position.set(cx, cy);
-    wheel.scale.set(0);
-    const body = new Container();
-    const hit = new Graphics();
-    const style = {
-      fontFamily: 'system-ui, sans-serif',
-      fontWeight: '800' as const,
-      fill: 0xffffff,
-      stroke: { color: 0x10122e, width: 6 },
-    };
-    for (let i = 0; i < n; i++) {
-      const a0 = -Math.PI / 2 + i * seg;
-      const a1 = a0 + seg;
-      const g = new Graphics();
-      g.moveTo(0, 0)
-        .arc(0, 0, R, a0, a1)
-        .closePath()
-        .fill(PALETTE[i % PALETTE.length] ?? 0xffffff);
-      g.moveTo(0, 0)
-        .arc(0, 0, R, a0, a1)
-        .closePath()
-        .stroke({ width: 3, color: 0x10122e, alpha: 0.8 });
-      body.addChild(g);
-      const mid = a0 + seg / 2;
-      const t = new Text({
-        text: `x${(o.values[i] ?? 0) / 100}`,
-        style: { ...style, fontSize: 40 },
-      });
-      t.anchor.set(0.5);
-      t.position.set(Math.cos(mid) * R * 0.7, Math.sin(mid) * R * 0.7);
-      t.rotation = mid + Math.PI / 2;
-      body.addChild(t);
-    }
-    const winA0 = -Math.PI / 2 + idx * seg;
-    hit
-      .moveTo(0, 0)
-      .arc(0, 0, R, winA0, winA0 + seg)
-      .closePath()
-      .fill(0xffffff);
-    hit.alpha = 0;
-    body.addChild(hit);
-    const rim = new Graphics();
-    rim.circle(0, 0, R + 8).stroke({ width: 16, color: 0xffd32a });
-    rim.circle(0, 0, R + 18).stroke({ width: 4, color: 0x8a6a00 });
-    for (let i = 0; i < 24; i++) {
-      const a = (TWO_PI * i) / 24;
-      rim.circle(Math.cos(a) * (R + 8), Math.sin(a) * (R + 8), 4.5).fill(0xfff7c2);
-    }
-    const hub = new Graphics()
-      .circle(0, 0, 46)
-      .fill(0x151a40)
-      .circle(0, 0, 46)
-      .stroke({ width: 6, color: 0xffd32a });
-    const coin = v.symbolSprite('comet');
-    coin.scale.set(coin.scale.x * 0.5);
-    const pointer = new Container();
-    pointer.position.set(0, -R - 14);
-    pointer.addChild(
-      new Graphics()
-        .poly([-24, -30, 24, -30, 0, 34])
-        .fill(0xffffff)
-        .poly([-24, -30, 24, -30, 0, 34])
-        .stroke({ width: 5, color: 0xc0392b }),
-    );
-    wheel.addChild(body, rim, hub, coin, pointer);
-    v.effectLayer.addChild(dim, wheel);
-
-    const value = (o.values[idx] ?? 0) / 100;
-    const total = value * o.multiplier;
-    const cleanup = (): void => {
-      dim.destroy();
-      wheel.destroy({ children: true });
-    };
-
-    v.bus.emit({ type: 'wheelStart', values: n });
-    v.shake(5);
-    v.punch(0.05);
-    v.fx.lightBurst(cx, cy, 0xffd32a, 900, 0.8);
-    await Promise.all([
-      v.anim.tween({ target: dim, to: { alpha: 1 }, duration: 0.22 }).done,
-      v.anim.tween({ target: wheel.scale, to: { x: 1, y: 1 }, duration: 0.4, ease: backOut }).done,
-    ]);
-
-    // Giro con frenada larga (tensión) y "tic" por cada sector que pasa bajo el puntero.
-    const turns = o.quick ? 2 : 4;
-    const off = (Math.random() - 0.5) * 0.6; // posición visual dentro del sector (no cambia el premio)
-    const target = TWO_PI * turns - (idx + 0.5 + off) * seg;
-    let last = 0;
-    let kick = 0;
-    await v.anim.tween({
-      target: body,
-      to: { rotation: target },
-      duration: o.quick ? 1.7 : 3.2,
-      ease: quintOut,
-      onUpdate: () => {
-        const cur = Math.floor(mod(-body.rotation, TWO_PI) / seg);
-        if (cur !== last) {
-          last = cur;
-          kick = 0.45;
-          v.bus.emit({ type: 'wheelTick' });
-          if (o.quick || Math.random() < 0.6) {
-            v.fx.burst({
-              x: cx,
-              y: cy - R - 10,
-              count: 3,
-              colors: [0xfff3a0, 0xffffff],
-              kind: 'spark',
-              speed: [120, 320],
-              angle: -Math.PI / 2,
-              spread: 1.6,
-              life: [0.2, 0.45],
-              size: [0.1, 0.22],
-              gravity: 500,
-            });
-          }
+    const total = coins.length;
+    const ordered = [...coins].sort((a, b) => a.reel - b.reel || a.row - b.row);
+    await Promise.all(
+      ordered.map(async (c, i) => {
+        const { x, y } = center(c.reel, c.row);
+        const spr = v.symbolSprite('comet');
+        spr.position.set(x, y);
+        const base = spr.scale.x;
+        if (!(await v.anim.wait(i * gap).done)) {
+          spr.destroy();
+          this.setCell(c.reel, c.row, `comet:${c.cx}`);
+          return;
         }
-        kick *= 0.86;
-        pointer.rotation = kick;
-      },
-    }).done;
-    pointer.rotation = 0;
+        v.effectLayer.addChild(spr);
+        this.setCell(c.reel, c.row, '');
+        v.bus.emit({ type: 'coinHop', index: i, total });
+        v.fx.glow(x, y, CELL * 1.5, 0xffd32a, 0.7);
+        const big = c.cx >= 1000;
+        const st = { dy: 0, sx: base, sy: base };
+        const apply = (): void => {
+          spr.y = y + st.dy;
+          spr.scale.set(st.sx, st.sy);
+        };
+        // Salto + volteo hacia el canto.
+        await v.anim.tween({
+          target: st,
+          to: { dy: big ? -190 : -130, sx: 0, sy: base * 1.35 },
+          duration: 0.22,
+          ease: quadOut,
+          onUpdate: apply,
+        }).done;
+        spr.texture = v.symbolTexture(`comet:${c.cx}`);
+        v.bus.emit({ type: 'coinValue', index: i, total, cx: c.cx });
+        v.fx.burst({
+          x,
+          y: y + st.dy,
+          count: big ? 34 : 14,
+          colors: [0xfff3a0, 0xffd32a, 0xffffff],
+          kind: 'spark',
+          speed: [120, big ? 520 : 360],
+          life: [0.3, 0.8],
+          size: [0.15, 0.4],
+        });
+        await v.anim.tween({
+          target: st,
+          to: { sx: base * 1.35, sy: base * 1.35 },
+          duration: 0.14,
+          ease: backOut,
+          onUpdate: apply,
+        }).done;
+        await v.anim.tween({
+          target: st,
+          to: { dy: 0, sx: base, sy: base },
+          duration: big ? 0.6 : 0.45,
+          ease: bounceOutEase,
+          onUpdate: apply,
+        }).done;
+        if (big) {
+          v.fx.shockwave(x, y, 0xffd32a, 360, 0.5);
+          v.fx.lightBurst(x, y, 0xfff3a0, 380, 0.6);
+          v.shake(12);
+          v.punch(0.04);
+        } else {
+          v.shake(5);
+        }
+        spr.destroy();
+        this.setCell(c.reel, c.row, `comet:${c.cx}`);
+      }),
+    );
+    await v.anim.wait(0.2).done;
+  }
 
-    // Parada: el sector ganador parpadea.
-    await v.anim.wait(0.25).done;
-    v.bus.emit({ type: 'wheelStop', prizeCx: o.prizeCx, big });
-    const tier = big ? 0xff5e57 : value >= 10 ? 0xffd32a : 0x48dbfb;
-    v.anim.value({
+  // ------------------------------------------------------------------ Multi
+  /**
+   * Los Multi se cargan, lanzan un rayo a cada moneda y las monedas cambian a su valor multiplicado.
+   */
+  async multiplyCoins(
+    multis: readonly { reel: number; row: number; value: number }[],
+    coins: readonly CoinCell[],
+    factor: number,
+  ): Promise<void> {
+    const v = this.v;
+    const a = v.anim;
+    v.bus.emit({ type: 'multiCharge', factor });
+    for (const m of multis) {
+      const { x, y } = center(m.reel, m.row);
+      v.fx.glow(x, y, CELL * 2.2, 0xff3d71, 0.9);
+      v.fx.lightBurst(x, y, 0xff3d71, 420, 0.7);
+    }
+    // Carga: los Multi laten.
+    const ms = multis.map((m) => {
+      const s = v.symbolSprite(`multi:${m.value}`);
+      const { x, y } = center(m.reel, m.row);
+      s.position.set(x, y);
+      v.effectLayer.addChild(s);
+      this.setCell(m.reel, m.row, '');
+      return { s, m, base: s.scale.x };
+    });
+    await a.value({
       from: 0,
       to: 1,
-      duration: 0.8,
+      duration: 0.6,
       onValue: (k) => {
-        hit.alpha = 0.55 * Math.abs(Math.sin(k * Math.PI * 4)) * (1 - k * 0.5);
+        for (const o of ms)
+          o.s.scale.set(o.base * (1 + 0.35 * Math.sin(k * Math.PI * 3) * (1 - k * 0.3)));
+        v.shake(2 * k);
       },
-    });
-    v.fx.shockwave(cx, cy, tier, 900, 0.8);
-    v.fx.burst({
-      x: cx,
-      y: cy,
-      count: 40 + (big ? 50 : 0),
-      colors: [0xffd32a, 0xfff3a0, tier],
-      kind: 'coin',
-      speed: [250, 700],
-      angle: -Math.PI / 2,
-      spread: 2.8,
-      life: [0.9, 1.6],
-      size: [0.25, 0.45],
-      gravity: 900,
-    });
-    if (big) {
-      v.fx.lightBurst(cx, cy, 0xfff3a0, 1000, 1.1);
-      v.flash();
-    }
-    v.shake(big ? 26 : 12);
-    v.punch(big ? 0.12 : 0.07);
-    v.fx.flash(tier, big ? 0.55 : 0.3, 0.5);
-    v.fx.shockwave(cx, cy, 0xffffff, 1300, 1.0);
-    if (value >= 10) v.fx.coinRain(big ? 60 : 30);
-
-    const pop = new Text({
-      text: `x${value}`,
-      style: {
-        ...style,
-        fontSize: 210,
-        fill: 0xffd32a,
-        stroke: { color: 0x2a1500, width: 14 },
+    }).done;
+    // Rayos hacia cada moneda.
+    const beams = new Graphics();
+    beams.blendMode = 'add';
+    v.effectLayer.addChild(beams);
+    await a.value({
+      from: 0,
+      to: 1,
+      duration: 0.35,
+      ease: cubicOut,
+      onValue: (k) => {
+        beams.clear();
+        for (const o of ms) {
+          const p0 = center(o.m.reel, o.m.row);
+          for (const c of coins) {
+            const p1 = center(c.reel, c.row);
+            beams
+              .moveTo(p0.x, p0.y)
+              .lineTo(p0.x + (p1.x - p0.x) * k, p0.y + (p1.y - p0.y) * k)
+              .stroke({ color: 0xff7aa2, width: 10 * (1 - k * 0.5), alpha: 0.9 });
+          }
+        }
       },
-    });
-    pop.anchor.set(0.5);
-    pop.position.set(cx, cy);
-    pop.scale.set(0);
-    v.effectLayer.addChild(pop);
-    await v.anim.tween({ target: pop.scale, to: { x: 1, y: 1 }, duration: 0.55, ease: elasticOut })
-      .done;
-    await v.anim.wait(big ? 0.9 : 0.5).done;
-
-    if (o.multiplier > 1) {
-      const mult = new Text({
-        text: `×${o.multiplier}`,
-        style: { ...style, fontSize: 110, fill: 0xe056fd, stroke: { color: 0x1a0030, width: 12 } },
+    }).done;
+    v.bus.emit({ type: 'multiApply', factor });
+    v.fx.flash(0xff3d71, 0.4, 0.5);
+    v.shake(18);
+    v.punch(0.06);
+    for (const c of coins) {
+      const { x, y } = center(c.reel, c.row);
+      this.setCell(c.reel, c.row, `comet:${c.cx * factor}`);
+      v.fx.shockwave(x, y, 0xff3d71, 300, 0.45);
+      v.fx.burst({
+        x,
+        y,
+        count: 22,
+        colors: [0xff3d71, 0xffd32a, 0xffffff],
+        kind: 'spark',
+        speed: [150, 460],
+        life: [0.3, 0.8],
+        size: [0.15, 0.45],
       });
-      mult.anchor.set(0.5);
-      mult.position.set(cx, cy + 150);
-      mult.scale.set(0);
-      v.effectLayer.addChild(mult);
-      await v.anim.tween({ target: mult.scale, to: { x: 1, y: 1 }, duration: 0.4, ease: backOut })
-        .done;
-      v.fx.shockwave(cx, cy + 150, 0xe056fd, 600, 0.6);
-      await v.anim.wait(0.3).done;
-      pop.text = `x${total}`;
-      pop.scale.set(1.5);
-      v.fx.lightBurst(cx, cy, 0xfff3a0, 800, 0.9);
-      v.shake(8);
-      await v.anim.tween({
-        target: pop.scale,
-        to: { x: 1, y: 1 },
-        duration: 0.45,
-        ease: elasticOut,
-      }).done;
-      await v.anim.wait(0.5).done;
-      mult.destroy();
     }
+    await a.tween({ target: beams, to: { alpha: 0 }, duration: 0.3 }).done;
+    beams.destroy();
+    for (const o of ms) {
+      o.s.destroy();
+      this.setCell(o.m.reel, o.m.row, `multi:${o.m.value}`);
+    }
+    await a.wait(0.25).done;
+  }
 
-    // Salida.
-    await Promise.all([
-      v.anim.tween({ target: wheel.scale, to: { x: 0.2, y: 0.2 }, duration: 0.3, ease: quadIn })
-        .done,
-      v.anim.tween({ target: wheel, to: { alpha: 0 }, duration: 0.3 }).done,
-      v.anim.tween({ target: pop, to: { alpha: 0 }, duration: 0.3 }).done,
-      v.anim.tween({ target: dim, to: { alpha: 0 }, duration: 0.3 }).done,
+  // ------------------------------------------------------------------ Colector
+  /**
+   * Cada moneda vuela en arco hasta el Colector dejando estela; el contador del Colector sube con cada
+   * impacto y termina con un estallido. `format` convierte cx acumulados en el texto del contador.
+   */
+  async collectCoins(
+    collector: { reel: number; row: number },
+    coins: readonly CoinCell[],
+    format: (cx: number) => string,
+  ): Promise<void> {
+    const v = this.v;
+    const a = v.anim;
+    const target = center(collector.reel, collector.row);
+    const ordered = [...coins].sort((p, q) => p.reel - q.reel || p.row - q.row);
+    const total = ordered.length;
+    v.bus.emit({ type: 'collectStart', coins: total });
+    v.fx.glow(target.x, target.y, CELL * 2.4, 0x00e5ff, 0.9);
+    v.fx.lightBurst(target.x, target.y, 0x00e5ff, 460, 0.8);
+
+    const col = v.symbolSprite('collector');
+    col.position.set(target.x, target.y);
+    v.effectLayer.addChild(col);
+    this.setCell(collector.reel, collector.row, '');
+    const colBase = col.scale.x;
+
+    const counter = new Text({
+      text: format(0),
+      style: {
+        fontFamily: 'system-ui, sans-serif',
+        fontWeight: '900',
+        fontSize: 46,
+        fill: 0xfff3a0,
+        stroke: { color: 0x002630, width: 8 },
+        dropShadow: { color: 0x000000, blur: 6, distance: 3, alpha: 0.7, angle: Math.PI / 2 },
+      },
+    });
+    counter.anchor.set(0.5);
+    counter.position.set(target.x, Math.max(40, target.y - CELL * 0.62));
+    v.effectLayer.addChild(counter);
+
+    let sum = 0;
+    await Promise.all(
+      ordered.map(async (c, i) => {
+        if (!(await a.wait(i * 0.2).done)) return;
+        const from = center(c.reel, c.row);
+        const id = v.grid[c.reel]?.[c.row] || `comet:${c.cx}`;
+        const spr = v.symbolSprite(id);
+        spr.position.set(from.x, from.y);
+        v.effectLayer.addChild(spr);
+        const base = spr.scale.x;
+        // Control del arco por encima de ambos puntos.
+        const cx = (from.x + target.x) / 2;
+        const cy = Math.min(from.y, target.y) - CELL * 1.2;
+        await a.value({
+          from: 0,
+          to: 1,
+          duration: 0.5,
+          ease: cubicIn,
+          onValue: (t) => {
+            const u = 1 - t;
+            spr.x = u * u * from.x + 2 * u * t * cx + t * t * target.x;
+            spr.y = u * u * from.y + 2 * u * t * cy + t * t * target.y;
+            spr.scale.set(base * (1 + 0.3 * Math.sin(t * Math.PI) - 0.45 * t));
+            spr.rotation = t * 6;
+            if (Math.random() < 0.6)
+              v.fx.burst({
+                x: spr.x,
+                y: spr.y,
+                count: 2,
+                colors: [0xffd32a, 0xfff3a0],
+                kind: 'spark',
+                speed: [10, 60],
+                life: [0.2, 0.45],
+                size: [0.12, 0.3],
+              });
+          },
+        }).done;
+        spr.destroy();
+        sum += c.cx;
+        counter.text = format(sum);
+        counter.scale.set(1.35);
+        col.scale.set(colBase * 1.2);
+        v.bus.emit({ type: 'collectHit', index: i, total });
+        v.fx.burst({
+          x: target.x,
+          y: target.y,
+          count: 14,
+          colors: [0x00e5ff, 0xffd32a, 0xffffff],
+          kind: 'spark',
+          speed: [120, 380],
+          life: [0.25, 0.6],
+          size: [0.15, 0.35],
+        });
+        v.shake(4 + Math.min(10, i * 2));
+        void a.tween({ target: counter.scale, to: { x: 1, y: 1 }, duration: 0.25, ease: backOut });
+        void a.tween({
+          target: col.scale,
+          to: { x: colBase, y: colBase },
+          duration: 0.25,
+          ease: backOut,
+        });
+      }),
+    );
+    // Estallido final.
+    v.bus.emit({ type: 'collectDone', cx: sum });
+    v.fx.shockwave(target.x, target.y, 0x00e5ff, 620, 0.7);
+    v.fx.lightBurst(target.x, target.y, 0xfff3a0, 620, 0.9);
+    v.fx.flash(0x00e5ff, 0.45, 0.55);
+    v.fx.coinRain(30);
+    v.shake(26);
+    v.punch(0.1);
+    await a.value({
+      from: 0,
+      to: 1,
+      duration: 0.7,
+      onValue: (k) => {
+        const p = 1 + 0.6 * Math.sin(Math.min(1, k * 1.8) * Math.PI) * (1 - k * 0.5);
+        counter.scale.set(p);
+        col.scale.set(colBase * (1 + 0.15 * Math.sin(k * Math.PI)));
+      },
+    }).done;
+    await a.wait(0.4).done;
+    counter.destroy();
+    col.destroy();
+    this.setCell(collector.reel, collector.row, 'collector');
+  }
+
+  /** Cartel de respin: "RESPIN" cae, golpe y desaparece. */
+  async respinCard(index: number): Promise<void> {
+    const v = this.v;
+    const a = v.anim;
+    v.bus.emit({ type: 'respin', index });
+    const t = new Text({
+      text: index > 1 ? `RESPIN ×${index}` : 'RESPIN',
+      style: {
+        fontFamily: 'system-ui, sans-serif',
+        fontWeight: '900',
+        fontSize: 120,
+        fill: 0xe0ffff,
+        stroke: { color: 0x003040, width: 14 },
+        dropShadow: { color: 0x00e5ff, blur: 18, distance: 0, alpha: 0.9 },
+      },
+    });
+    t.anchor.set(0.5);
+    t.position.set(WORLD / 2, WORLD / 2);
+    t.scale.set(3);
+    t.alpha = 0;
+    v.effectLayer.addChild(t);
+    await a.tween({ target: t, to: { alpha: 1 }, duration: 0.1 }).done;
+    await a.tween({ target: t.scale, to: { x: 1, y: 1 }, duration: 0.35, ease: backOut }).done;
+    v.fx.shockwave(WORLD / 2, WORLD / 2, 0x00e5ff, 700, 0.6);
+    v.shake(16);
+    await a.wait(0.45).done;
+    await a.parallel([
+      a.tween({ target: t, to: { alpha: 0 }, duration: 0.25 }),
+      a.tween({ target: t.scale, to: { x: 1.4, y: 1.4 }, duration: 0.25, ease: quadIn }),
     ]);
-    pop.destroy();
-    cleanup();
+    t.destroy();
   }
 
   // ------------------------------------------------------------------ caída de pilas (Free Spins)
@@ -454,35 +544,44 @@ export class Sequences {
       for (let r = Math.max(0, s.top); r <= Math.min(ROWS - 1, s.bottom); r++) col[r] = '';
     }
 
-    // 1) Anticipación: las pilas vibran y brillan.
+    // 1) Anticipación: las pilas se cargan de energía, vibran cada vez más y se elevan un poco (toman impulso).
     v.bus.emit({ type: 'stackAnticipate' });
     for (const s of before) {
       const top = Math.max(0, s.top);
       const bottom = Math.min(ROWS - 1, s.bottom);
-      v.fx.glow(
-        s.reel * CELL + CELL / 2,
-        ((top + bottom + 1) / 2) * CELL,
-        CELL * 2.4,
-        0xe056fd,
-        0.9,
-      );
+      v.fx.glow(s.reel * CELL + CELL / 2, ((top + bottom + 1) / 2) * CELL, CELL * 2.6, 0xe056fd, 1);
+      v.fx.lightBurst(s.reel * CELL + CELL / 2, ((top + bottom + 1) / 2) * CELL, 0xb06cff, 520, 1);
     }
+    const restY = new Map(v.tiles.map((t) => [t, t.sprite.y]));
     await a.value({
       from: 0,
       to: 1,
-      duration: 0.8,
+      duration: 1.0,
       onValue: (k) => {
         const amp = k * k;
+        const lift = -22 * cubicOut(Math.min(1, k * 1.3));
         for (const t of v.tiles) {
-          t.sprite.x = t.reel * CELL + CELL / 2 + Math.sin(k * 90 + t.row) * 4 * amp;
-          t.sprite.scale.set(base * (1 + 0.06 * amp * Math.abs(Math.sin(k * 20))));
+          t.sprite.x = t.reel * CELL + CELL / 2 + Math.sin(k * 110 + t.row * 1.7) * 6 * amp;
+          t.sprite.y = (restY.get(t) ?? 0) + lift;
+          t.sprite.scale.set(base * (1 + 0.08 * amp * Math.abs(Math.sin(k * 24))));
         }
-        if (k > 0.1) v.shake(1.2 * amp);
+        if (k > 0.1) v.shake(2 * amp);
+        if (Math.random() < 0.35 * k)
+          v.fx.burst({
+            x: (v.tiles[Math.floor(Math.random() * v.tiles.length)]?.reel ?? 0) * CELL + CELL / 2,
+            y: Math.random() * WORLD,
+            count: 2,
+            colors: [0xe056fd, 0xffffff],
+            kind: 'spark',
+            speed: [40, 160],
+            life: [0.2, 0.5],
+            size: [0.1, 0.3],
+          });
       },
     }).done;
     for (const t of v.tiles) t.sprite.x = t.reel * CELL + CELL / 2;
 
-    // 2) Caída: aceleran hacia abajo una fila por pila.
+    // 2) Caída: cada pila se desploma con aceleración (una tras otra), atraviesa un poco su destino y rebota.
     const shiftOf = (reel: number): number => {
       const b = before.find((s) => s.reel === reel);
       const af = after.find((s) => s.reel === reel);
@@ -500,53 +599,82 @@ export class Sequences {
       }
     }
     const startY = new Map(v.tiles.map((t) => [t, t.sprite.y]));
-    await a.value({
-      from: 0,
-      to: 1,
-      duration: 0.42,
-      ease: quadIn,
-      onValue: (k) => {
-        for (const t of v.tiles) t.sprite.y = (startY.get(t) ?? 0) + k * shiftOf(t.reel) * CELL;
-        for (const t of v.tiles) t.sprite.scale.set(base, base * (1 + 0.12 * k));
-      },
-    }).done;
-
-    // 3) Impacto + asentamiento elástico.
-    v.bus.emit({ type: 'stackLand', reels: stackReels.length });
-    for (const s of after) {
-      const bottom = Math.min(ROWS - 1, s.bottom);
-      const x = s.reel * CELL + CELL / 2;
-      const y = (bottom + 1) * CELL;
-      v.fx.shockwave(x, Math.min(WORLD - 20, y - 20), 0xe056fd, 520, 0.6);
-      v.fx.burst({
-        x,
-        y: Math.min(WORLD - 12, y - 10),
-        count: 70,
-        colors: [0xe056fd, 0xffffff, 0x9b59b6, 0xffd32a],
-        speed: [150, 520],
-        angle: -Math.PI / 2,
-        spread: 2.9,
-        life: [0.35, 0.9],
-        size: [0.15, 0.4],
-        gravity: 600,
-      });
-    }
-    v.shake(30);
-    v.punch(0.09);
-    v.fx.flash(0xe056fd, 0.5, 0.6);
-    for (const s of after) {
-      const x = s.reel * CELL + CELL / 2;
-      v.fx.lightBurst(x, WORLD - 60, 0xe056fd, 520, 0.8);
-    }
-    await a.value({
-      from: 0,
-      to: 1,
-      duration: 0.6,
-      onValue: (k) => {
-        const s = Math.exp(-5 * k) * Math.cos(k * 20);
-        for (const t of v.tiles) t.sprite.scale.set(base * (1 + 0.06 * s), base * (1 - 0.14 * s));
-      },
-    }).done;
+    const fallReels = [...stackReels].sort((p, q) => p - q);
+    await Promise.all(
+      fallReels.map(async (reel, i) => {
+        if (i > 0 && !(await a.wait(i * 0.16).done)) return;
+        const tiles = v.tiles.filter((t) => t.reel === reel);
+        const dist = (rest: number, t0: number): number => rest + shiftOf(reel) * CELL - t0;
+        const over = 26;
+        await a.value({
+          from: 0,
+          to: 1,
+          duration: 0.34,
+          ease: (t) => t * t * t,
+          onValue: (k) => {
+            for (const t of tiles) {
+              const y0 = startY.get(t) ?? 0;
+              const d = dist(restY.get(t) ?? 0, y0) + over;
+              t.sprite.y = y0 + k * d;
+              t.sprite.scale.set(base * (1 - 0.06 * k), base * (1 + 0.22 * k));
+            }
+          },
+        }).done;
+        // Impacto de esta pila.
+        const af = after.find((x) => x.reel === reel);
+        const bottom = af ? Math.min(ROWS - 1, af.bottom) : ROWS - 1;
+        const x = reel * CELL + CELL / 2;
+        const y = Math.min(WORLD - 12, (bottom + 1) * CELL - 10);
+        v.bus.emit({ type: 'stackLand', reels: 1 });
+        v.fx.shockwave(x, y - 10, 0xe056fd, 600, 0.65);
+        v.fx.lightBurst(x, y, 0xe056fd, 560, 0.8);
+        v.fx.burst({
+          x,
+          y,
+          count: 90,
+          colors: [0xe056fd, 0xffffff, 0x9b59b6, 0xffd32a],
+          speed: [180, 620],
+          angle: -Math.PI / 2,
+          spread: 3.0,
+          life: [0.35, 1.0],
+          size: [0.15, 0.45],
+          gravity: 700,
+        });
+        for (const dir of [-1, 1])
+          v.fx.burst({
+            x: x + dir * CELL * 0.4,
+            y,
+            count: 24,
+            colors: [0xd6b8ff, 0xffffff],
+            kind: 'spark',
+            speed: [200, 520],
+            angle: dir < 0 ? Math.PI : 0,
+            spread: 0.6,
+            life: [0.25, 0.6],
+            size: [0.12, 0.3],
+            gravity: 300,
+          });
+        v.shake(34);
+        v.punch(0.1);
+        v.fx.flash(0xe056fd, 0.55, 0.5);
+        // Rebote: vuelve del sobrepaso con aplastamiento elástico.
+        await a.value({
+          from: 0,
+          to: 1,
+          duration: 0.55,
+          onValue: (k) => {
+            const sp = Math.exp(-6 * k) * Math.cos(k * 22);
+            for (const t of tiles) {
+              const target = (restY.get(t) ?? 0) + shiftOf(reel) * CELL;
+              t.sprite.y = target + over * sp;
+              t.sprite.scale.set(base * (1 + 0.1 * sp), base * (1 - 0.18 * sp));
+            }
+          },
+        }).done;
+        for (const t of tiles) t.sprite.scale.set(base);
+      }),
+    );
+    v.fx.coinRain(16);
 
     // 4) Recarga: vuelven a ser nebulosas (misterio) con pulso de luz.
     for (const t of v.tiles) t.sprite.texture = v.symbolTexture('nebula');

@@ -5,6 +5,7 @@
  *  - wild (vacío): vórtice que gira y pulsa; scatter (balizas): flotan y emiten luz;
  *  - misterio (nebulosa): latido; premio (cometa): bota y brilla; relleno (polvo): casi quieto.
  */
+import { baseId } from '../symbols.ts';
 export type Family = 'normal' | 'filler' | 'wild' | 'mystery' | 'prize' | 'scatter';
 
 export interface Pose {
@@ -21,7 +22,8 @@ export interface Pose {
 
 const NORMAL = new Set(['planet', 'moon', 'rocket', 'star', 'shard', 'gear', 'antenna', 'capsule']);
 
-export function familyOf(id: string): Family {
+export function familyOf(fullId: string): Family {
+  const id = baseId(fullId);
   if (NORMAL.has(id)) return 'normal';
   switch (id) {
     case 'void':
@@ -29,6 +31,8 @@ export function familyOf(id: string): Family {
     case 'nebula':
       return 'mystery';
     case 'comet':
+    case 'collector':
+    case 'multi':
       return 'prize';
     case 'beacon':
     case 'beaconPrime':
@@ -45,7 +49,7 @@ const abs = Math.abs;
 /** Pose de reposo (respiración sutil); `phase` desfasa cada celda para que no latan a la vez. */
 export function idlePose(id: string, t: number, phase = 0): Pose {
   const x = t + phase;
-  switch (id) {
+  switch (baseId(id)) {
     case 'planet':
       return pose({
         rot: 0.05 * sin(x * 0.9),
@@ -97,7 +101,7 @@ export function idlePose(id: string, t: number, phase = 0): Pose {
 export function winPose(id: string, t: number, phase = 0): Pose {
   const x = t + phase * 0.15;
   const pulse = 1 + 0.22 * abs(sin(x * 5.5));
-  switch (id) {
+  switch (baseId(id)) {
     case 'planet':
       return pose({ sx: pulse, sy: pulse, rot: 0.25 * sin(x * 4), glow: 0.8 });
     case 'moon':

@@ -20,7 +20,7 @@ import { EventBus } from './anim/events.ts';
 import { ReelMotion, symbolAt } from './anim/reelMotion.ts';
 import { FxSystem } from './fx/fx.ts';
 import { createFxTextures, type FxTextures } from './fx/textures.ts';
-import { SYMBOL_COLORS, drawSymbol } from './symbols.ts';
+import { drawSymbol, symbolColor } from './symbols.ts';
 
 import { CELL, REELS, ROWS, TEX_PX, WORLD } from './anim/layout.ts';
 import { Sequences } from './sequences.ts';
@@ -186,15 +186,7 @@ export class ReelView {
 
   // ---------------------------------------------------------------- construcción
   private build(symbolIds: readonly string[]): void {
-    for (const id of new Set([...symbolIds, 'dust', 'nebula'])) {
-      const c = document.createElement('canvas');
-      c.width = TEX_PX;
-      c.height = TEX_PX;
-      const ctx = c.getContext('2d');
-      if (!ctx) throw new Error('Canvas 2D no disponible');
-      drawSymbol(ctx, id, 0, 0, TEX_PX);
-      this.textures.set(id, Texture.from(c));
-    }
+    for (const id of new Set([...symbolIds, 'dust', 'nebula'])) this.makeTexture(id);
     const { app, world } = this;
     app.stage.addChild(world);
 
@@ -302,8 +294,22 @@ export class ReelView {
     this.renderAll();
   }
 
+  private makeTexture(id: string): Texture {
+    const c = document.createElement('canvas');
+    c.width = TEX_PX;
+    c.height = TEX_PX;
+    const ctx = c.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D no disponible');
+    drawSymbol(ctx, id, 0, 0, TEX_PX);
+    const t = Texture.from(c);
+    this.textures.set(id, t);
+    return t;
+  }
+
+  /** Textura de un símbolo; los ids con valor ('comet:300', 'multi:5') se generan bajo demanda. */
   private tex(id: string): Texture {
-    return this.textures.get(id) ?? this.textures.get('dust') ?? Texture.EMPTY;
+    if (!id) return this.textures.get('dust') ?? Texture.EMPTY;
+    return this.textures.get(id) ?? this.makeTexture(id);
   }
 
   private resize(): void {
@@ -599,7 +605,7 @@ export class ReelView {
       const glow = new Sprite(this.fxTex.dot);
       glow.anchor.set(0.5);
       glow.blendMode = 'add';
-      glow.tint = hex(SYMBOL_COLORS[c.id]);
+      glow.tint = hex(symbolColor(c.id));
       glow.width = CELL * 1.7;
       glow.height = CELL * 1.7;
       glow.alpha = 0;
@@ -624,7 +630,7 @@ export class ReelView {
           x,
           y,
           count: 10,
-          colors: [hex(SYMBOL_COLORS[c.id]), 0xffffff],
+          colors: [hex(symbolColor(c.id)), 0xffffff],
           kind: 'spark',
           speed: [100, 340],
           life: [0.3, 0.7],
@@ -657,7 +663,7 @@ export class ReelView {
           x,
           y: y + p.dy,
           count: 3,
-          colors: [hex(SYMBOL_COLORS[a.id]), 0xffffff],
+          colors: [hex(symbolColor(a.id)), 0xffffff],
           kind: 'spark',
           speed: [60, 200],
           life: [0.3, 0.6],
@@ -713,14 +719,14 @@ export class ReelView {
           x,
           y,
           count: 26,
-          colors: [hex(SYMBOL_COLORS[a.id]), 0xffffff, 0xffd32a],
+          colors: [hex(symbolColor(a.id)), 0xffffff, 0xffd32a],
           kind: 'spark',
           speed: [180, 620],
           life: [0.4, 0.9],
           size: [0.15, 0.4],
           gravity: 400,
         });
-        this.fx.shockwave(x, y, hex(SYMBOL_COLORS[a.id]), 300, 0.5);
+        this.fx.shockwave(x, y, hex(symbolColor(a.id)), 300, 0.5);
         await this.anim.tween({
           target: st,
           to: { k: 0, rot: st.rot + 3, alpha: 0 },
@@ -798,7 +804,7 @@ export class ReelView {
   }
 
   showLine(cells: readonly (readonly [number, number])[], symbol: string): void {
-    this.highlight = { cells: cells.map(([r, f]) => [r, f]), color: hex(SYMBOL_COLORS[symbol]) };
+    this.highlight = { cells: cells.map(([r, f]) => [r, f]), color: hex(symbolColor(symbol)) };
     this.overlayDirty = true;
   }
 

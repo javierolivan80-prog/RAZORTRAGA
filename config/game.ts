@@ -79,7 +79,7 @@ const COIN_VALUES: Weighted<number>[] = [
   w(10000, 1),
 ];
 
-/** Valores del Núcleo multiplicador. ASUMIDO (A17). */
+/** Valores del Núcleo multiplicador. ASUMIDO (A20). */
 const MULTI_VALUES: Weighted<number>[] = [w(2, 50), w(3, 28), w(5, 15), w(10, 7)];
 
 export const GAME_CONFIG: GameConfig = {
@@ -152,12 +152,12 @@ export const GAME_CONFIG: GameConfig = {
     { key: 'A14', text: 'Peso del super dispersor (solo rodillo 3)' },
     { key: 'A15', text: 'El dispersor no paga por sí mismo' },
     { key: 'A16', text: 'Se pagan todas las líneas; la mayor combinación por línea' },
-    { key: 'A17', text: 'Multi x2/x3/x5/x10 (se suman si hay varios) solo sobre monedas' },
+    { key: 'A20', text: 'Multi x2/x3/x5/x10 (se suman si hay varios) solo sobre monedas' },
     {
-      key: 'A18',
+      key: 'A21',
       text: 'Juego base: las monedas solo pagan con un Colector, que concede un respin (máx. 10)',
     },
-    { key: 'A19', text: 'Free Spins: las monedas se cobran solas en cada tirada (sin Colector)' },
+    { key: 'A22', text: 'Free Spins: las monedas se cobran solas en cada tirada (sin Colector)' },
     { key: 'X7', text: 'Apuesta Boost ×1,2 (dato PARCIAL, 1 fuente)' },
   ],
 };

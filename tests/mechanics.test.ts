@@ -244,7 +244,7 @@ function checkBonus(r: RoundResult): void {
     const coins = s.instantWins.reduce((a, w) => a + w.prizeCx, 0);
     const multi = s.multis.reduce((a, m) => a + m.value, 0) || 1;
     expect(s.coinMultiplier).toBe(multi);
-    // En bonus las monedas se cobran solas (A19) y no hay respins.
+    // En bonus las monedas se cobran solas (A22) y no hay respins.
     expect(s.collectedCx).toBe(coins * multi);
     expect(s.respinAwarded).toBe(false);
     const raw = s.lineWins.reduce((a, w) => a + w.payCx, 0) + s.collectedCx;
@@ -352,7 +352,7 @@ function checkRespins(r: RoundResult): void {
   expect(r.respins.length).toBeLessThanOrEqual(GAME_CONFIG.collect.maxRespins);
 }
 
-describe('Colector, Multi y respins (A17, A18)', () => {
+describe('Colector, Multi y respins (A20, A21)', () => {
   const coinGrid = (extra: Record<string, string>) =>
     toFlatGrid(GAME, gridOf('dust', { '0,0': 'comet', '1,2': 'comet', ...extra }));
   it('sin Colector las monedas del juego base no pagan ni dan respin', () => {

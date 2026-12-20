@@ -48,7 +48,7 @@ const browser = await chromium.launch();
   for (let k = 0; k < 120; k++) await step(1 / 60);
   await seq('seq-coinhops', 'g-seq-coinhops', 8, 0.2);
   for (let k = 0; k < 120; k++) await step(1 / 60);
-  await seq('seq-wheel', 'g-seq-wheel-big', 15, 0.5);
+  await seq('seq-collect', 'g-seq-collect-multi', 16, 0.3);
   for (let k = 0; k < 200; k++) await step(1 / 60);
   await seq('seq-descend', 'g-seq-descend', 15, 0.2);
   for (let k = 0; k < 200; k++) await step(1 / 60);
@@ -78,7 +78,7 @@ const browser = await chromium.launch();
   await page.getByTestId('gallery-status').waitFor();
   for (const [id, ms] of [
     ['g-reel-spin', 5000],
-    ['g-seq-wheel-big', 9000],
+    ['g-seq-collect-multi', 8000],
     ['g-seq-descend', 4500],
   ] as const) {
     await page.getByTestId(id).click();
