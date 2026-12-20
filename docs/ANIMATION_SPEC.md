@@ -225,3 +225,23 @@ Cada botón **emite el mismo evento real** que usa el juego (no hay efectos "de 
 - **Secuencias (adelanto de G3/G4, tras feedback del usuario):** revelado de nebulosas con volteo escalonado, monedas que saltan con tono creciente, **ruleta por moneda** (x1…x250, el sector lo fija el motor), caída de pilas con anticipación → caída → impacto → asentamiento, extensión por baliza, golpe del multiplicador, zoom de cámara. Código en `ui/sequences.ts`; capturas `docs/anim/g3-*.png`. El ritmo de Free Spins es el original (más lento y dramático); no se acelera.
 - **Grupo 2 (hecho):** estados por símbolo en `ui/anim/symbolMotion.ts` (puro, con tests): reposo propio de cada símbolo, squash al aterrizar, animación de premio distinta por símbolo/familia (normales, wild, scatter, cometa, nebulosa), salida con estallido. Se activa en el juego al mostrar las líneas premiadas (`view.playWin`). Capturas `docs/anim/g2-*.png`.
 - **Grupo 4 (hecho):** presentación del bonus — dispersores que se iluminan, tarjeta de activación (título letra a letra, rayos, reglas una a una), modo bonus con tinte y contador "TIRADA n", multiplicador con golpe, cierre con total que sube con tics y lluvia de monedas (`bonusIntro`/`bonusOutro` en `ui/sequences.ts`). Panel de juego rediseñado (saldo, apuesta, botón de giro, Boost) y **menú de compra de bonus** con tarjetas. Capturas `docs/anim/g4-*.png`.
+- **Monedas, Multi y Colector (v0.3.0, a petición del usuario; sustituye a las ruletas):**
+  - `coinValues`: cada moneda salta, se voltea en el aire y enseña su valor (x1, x2, x3…) **dentro de la misma celda**. Las de x10 o más golpean más fuerte. El tono sube con el valor.
+  - `multiplyCoins`: el Multi se carga, lanza un rayo a cada moneda y los valores cambian en la celda (x3 × x2 = x6).
+  - `collectCoins`: las monedas vuelan en arco con estela hasta el Colector. El contador sube con cada impacto (tono +1 semitono) y termina en un estallido con lluvia de monedas.
+  - `respinCard`: cartel «RESPIN» con onda.
+  - Texturas con valor (`comet:300`, `multi:5`) generadas bajo demanda en `ReelView`.
+  - Galería: `seq-coins`, `seq-multi`, `seq-collect`, `seq-collect-multi`, `seq-respin`, con E2E que comprueba eventos y valores finales en las celdas.
+- **Misterio rediseñado y caída de pilas más dramática (v0.3.0):**
+  - El «?» es una placa de cristal violeta con marco dorado, remolino de nebulosa, estrellas y signo metálico.
+  - La caída se hace en cinco tiempos:
+    1. Carga de 1 s: vibración creciente, la pila toma impulso hacia arriba y suelta chispas.
+    2. Desplome con aceleración cúbica, una pila tras otra.
+    3. Sobrepaso de 26 px.
+    4. Impacto independiente por pila: onda, 90 partículas, chispas laterales, flash, vibración y zoom.
+    5. Rebote elástico.
+- **Pantalla completa (v0.3.0):** la página entera es la máquina.
+  - Aviso +18 y cabecera con marcadores.
+  - Rodillos a toda la altura disponible.
+  - Barra de mando con saldo, premio, apuesta −/+, GIRAR, ⭐ compra, ⟳ autoplay (activar/detener), ⚙ ajustes, Boost e «i» (pagos).
+  - El historial, las estadísticas, la simulación, la depuración, la calidad y el reinicio pasan al menú ☰.

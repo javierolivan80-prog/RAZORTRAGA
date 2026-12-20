@@ -5,20 +5,22 @@
 Simulador web de una tragaperras 5×5 con 50 líneas. Su **estructura de juego** se inspira en
 _Razor Extreme_ (Push Gaming): símbolos misterio que revelan todos el mismo símbolo, Free Spins con
 pilas de misterio que bajan y un multiplicador que sube, Super Free Spins y compra de bonus.
+Además: **monedas con su valor en la celda** (x1, x2, x3… la apuesta), **Colector** que las recoge y
+da un respin gratis, y **Multi** (x2/x3/x5/x10) que multiplica todas las monedas.
 El nombre, el arte, los textos, el sonido y el código son **originales**. El juego de referencia solo
 se menciona en la documentación (`docs/SPEC.md`).
 
 ## Estado
 
-| Fase                                              | Estado                         |
-| ------------------------------------------------- | ------------------------------ |
-| 1. Investigación y `docs/SPEC.md`                 | ✅                             |
-| 2. Motor matemático + simulador + calibración     | ✅ (ver `docs/CALIBRATION.md`) |
-| 3. Interfaz (PixiJS, audio Web Audio)             | ⏳ pendiente                   |
-| 4. Funciones (autoplay, historial, estadísticas…) | ⏳ pendiente                   |
-| 5. Validación (`docs/VALIDATION.md`)              | ⏳ pendiente                   |
-
-`npm run dev` todavía no tiene interfaz: llega en la Fase 3.
+| Fase                                                                         | Estado                         |
+| ---------------------------------------------------------------------------- | ------------------------------ |
+| 1. Investigación y `docs/SPEC.md`                                            | ✅                             |
+| 2. Motor matemático + simulador + calibración                                | ✅ (ver `docs/CALIBRATION.md`) |
+| 3. Interfaz PixiJS a pantalla completa, audio Web Audio                      | ✅                             |
+| 4. Funciones (autoplay, historial, estadísticas, compra, Boost…)             | ✅                             |
+| 5. Animaciones avanzadas (`docs/ANIMATION_SPEC.md`, galería `/gallery.html`) | ✅                             |
+| 6. Monedas con valor, Colector con respin y Multi (config `0.3.0`)           | ✅                             |
+| Comparativa con el juego de referencia y lo que falta                        | `docs/RAZOR_COMPARISON.md`     |
 
 ## Comandos
 
